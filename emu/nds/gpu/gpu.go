@@ -120,31 +120,21 @@ func NewGeoEngine(buffers *Buffers, irq Irq, vram *Vram, doDmas func()) *GeoEngi
 }
 
 func (g *GeoEngine) Step() {
-	//return
-
-	for !g.pipe.IsEmpty() {
-		g.RunCommand()
+	if g.pipe.IsEmpty() {
+		return
 	}
 
-	//if g.pipe.IsEmpty() {
-	//	return
-	//}
+	if !g.Stalled {
+		g.RunCommand()
+		return
+	}
 
-	//if !g.Stalled {
-	//	g.RunCommand()
-	//	return
-	//}
-
-	//for g.Stalled {
-	//	g.RunCommand()
-	//}
+	for g.Stalled {
+		g.RunCommand()
+	}
 }
 
 func (g *GeoEngine) WriteGX(v FifoEntry) {
-	//fmt.Printf("write %08X: %02X: %08X PIPE %04d FIFO %04d FLOOD %d\n", debug.Vi64[0], v.Cmd, v.Param, g.pipe.Length(), g.Fifo.Length(), g.flood.Length())
-	//g.Execute(v)
-	//return
-
 	if g.Fifo.IsEmpty() && !g.pipe.IsFull() {
 		g.pipe.Enqueue(v)
 	} else {
@@ -161,8 +151,6 @@ func (g *GeoEngine) WriteGX(v FifoEntry) {
 
 func (g *GeoEngine) ReadGX() FifoEntry {
 	v := g.pipe.Dequeue()
-
-	//fmt.Printf("read  %08X: %02X: %08X PIPE %04d FIFO %04d FLOOD %d\n", debug.Vi64[0], v.Cmd, v.Param, g.pipe.Length(), g.Fifo.Length(), g.flood.Length())
 
 	if g.pipe.Length() <= (SIZE_PIPE / 2) {
 
@@ -281,15 +269,6 @@ func (g *GeoEngine) Execute(v FifoEntry) {
 }
 
 //go:inline
-func Write15BitColor(v uint32) gl.Color {
-	return gl.MakeColorFrom15Bit(
-		uint8(v&0x1F),
-		uint8((v>>5)&0x1F),
-		uint8((v>>10)&0x1F),
-	)
-}
-
-//go:inline
 func frustumPlaneTest(verts []gl.VectorW) bool {
 	for plane := range 6 {
 		allOutside := true
@@ -337,4 +316,46 @@ func (g *GeoEngine) doIrq() {
 	if g.FifoIrq == 2 && g.Fifo.IsEmpty() {
 		g.Irq.SetIRQ(21)
 	}
+}
+
+//go:inline
+func Write15BitColor(v uint32) gl.Color {
+	return gl.MakeColorFrom15Bit(
+		uint8(v&0x1F),
+		uint8((v>>5)&0x1F),
+		uint8((v>>10)&0x1F),
+	)
+}
+
+//go:inline
+func Convert15BitByte(c gl.Color, v, byte uint8) gl.Color {
+	// 1111_1111|1111_1111
+	// abbb bbgg|gggr rrrr
+
+	a := c.A
+
+	if byte == 1 {
+		r := uint8(c.R * 0x1F)
+
+		g := uint8(c.G * 0x1F)
+		g &= 0b111
+		g |= (uint8(v) & 0b11) << 3
+
+		b := uint8(v>>2) & 0x1F
+
+		c = gl.MakeColorFrom15Bit(r, g, b)
+		c.A = a
+		return c
+	}
+	r := v & 0x1F
+
+	g := uint8(c.G * 0x1F)
+	g &^= 0b111
+	g |= uint8(v>>5) & 0x1F
+
+	b := uint8(c.B * 0x1F)
+
+	c = gl.MakeColorFrom15Bit(r, g, b)
+	c.A = a
+	return c
 }

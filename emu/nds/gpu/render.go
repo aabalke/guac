@@ -108,19 +108,31 @@ func (r *Render) ClearBitmapPlane() {
 	}
 }
 
+func IsAlpha(p *Polygon) bool {
+	// Check if the texture contains an alpha value (and we're using it)
+	switch {
+	case p.Texture.Format == TEX_FMT_A3I5 && (p.Mode == 0 || p.Mode == 2):
+		return true
+	case p.Texture.Format == TEX_FMT_A5I3 && (p.Mode == 0 || p.Mode == 2):
+		return true
+	default:
+		return p.Alpha > 0 && p.Alpha < 1
+	}
+}
+
 func (r *Render) UpdateRender() {
 	r.ResetRasterizer()
 
-	buffer := r.Buffers.bufRen
-	polygons := buffer.Polys
+	buf := r.Buffers.bufRen
+	polys := buf.Polys[:buf.PolyCnt]
 
-	r.Context.DepthW = buffer.DepthBufferW
+	r.Context.DepthW = buf.DepthBufferW
 
 	// solid polygons sorted first, followed by translucent (unless manual sort alpha)
 
-	sort.SliceStable(polygons, func(i, j int) bool {
-		isolid := !polygons[i].isAlpha()
-		jsolid := !polygons[j].isAlpha()
+	sort.SliceStable(polys, func(i, j int) bool {
+		isolid := !IsAlpha(&polys[i])
+		jsolid := !IsAlpha(&polys[j])
 		if isolid && !jsolid {
 			return true
 		} else if jsolid && !isolid {
@@ -139,10 +151,10 @@ func (r *Render) UpdateRender() {
 			return m
 		}
 
-		if isolid || buffer.ManualSort {
+		if isolid || buf.ManualSort {
 
-			iy := minY(&polygons[i])
-			jy := minY(&polygons[j])
+			iy := minY(&polys[i])
+			jy := minY(&polys[j])
 			switch {
 			case iy < jy:
 				return true
@@ -158,21 +170,21 @@ func (r *Render) UpdateRender() {
 		return false
 	})
 
-	for i := range len(polygons) {
+	for i := range len(polys) {
 		// 1 dot check seems unneeded
 		//if !p.valid1DotDepth(r.Rasterizer.Disp1Dot.V) {
 		//    return
 		//}
 
-		r.RenderPolygon(&polygons[i])
+		r.RenderPolygon(&polys[i])
 	}
 
 	if r.Rasterizer.GeoEngine.Disp3dCnt.EdgeMarking {
-		r.ApplyEdge(buffer.DepthBufferW)
+		r.ApplyEdge(buf.DepthBufferW)
 	}
 
 	if r.Rasterizer.GeoEngine.Fog.Enabled {
-		r.ApplyFog(buffer.DepthBufferW)
+		r.ApplyFog(buf.DepthBufferW)
 	}
 
 	r.ImageToPixels(*r.Context.Image())
@@ -261,9 +273,9 @@ func (r *Render) RenderPolygon(p *Polygon) {
 			}
 
 			tri := gl.NewTriangle(
-				p.Vertices[i+2],
-				p.Vertices[i+1],
-				p.Vertices[i+0],
+				*p.Vertices[i+2],
+				*p.Vertices[i+1],
+				*p.Vertices[i+0],
 			)
 
 			r.Context.DrawTriangle(tri)
@@ -289,10 +301,10 @@ func (r *Render) RenderPolygon(p *Polygon) {
 			}
 
 			quad := gl.NewQuad(
-				p.Vertices[i+3],
-				p.Vertices[i+2],
-				p.Vertices[i+1],
-				p.Vertices[i+0],
+				*p.Vertices[i+3],
+				*p.Vertices[i+2],
+				*p.Vertices[i+1],
+				*p.Vertices[i+0],
 			)
 
 			r.Context.DrawQuad(quad)
@@ -314,9 +326,9 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 			if clockwise := i&1 == 1; clockwise {
 				tri := gl.NewTriangle(
-					p.Vertices[i-2],
-					p.Vertices[i-1],
-					p.Vertices[i-0],
+					*p.Vertices[i-2],
+					*p.Vertices[i-1],
+					*p.Vertices[i-0],
 				)
 
 				r.Context.DrawTriangle(tri)
@@ -324,9 +336,9 @@ func (r *Render) RenderPolygon(p *Polygon) {
 			}
 
 			tri := gl.NewTriangle(
-				p.Vertices[i-0],
-				p.Vertices[i-1],
-				p.Vertices[i-2],
+				*p.Vertices[i-0],
+				*p.Vertices[i-1],
+				*p.Vertices[i-2],
 			)
 
 			r.Context.DrawTriangle(tri)
@@ -348,10 +360,10 @@ func (r *Render) RenderPolygon(p *Polygon) {
 			}
 
 			quad := gl.NewQuad(
-				p.Vertices[i+0],
-				p.Vertices[i+1],
-				p.Vertices[i-1],
-				p.Vertices[i-2],
+				*p.Vertices[i+0],
+				*p.Vertices[i+1],
+				*p.Vertices[i-1],
+				*p.Vertices[i-2],
 			)
 
 			r.Context.DrawQuad(quad)

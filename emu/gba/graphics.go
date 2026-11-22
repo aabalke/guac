@@ -12,13 +12,13 @@ const (
 )
 
 func (bg *Background) BgAffineReset() {
-	bg.OutX = float32(utils.Convert28ToFloat(bg.aXOffset, 8))
-	bg.OutY = float32(utils.Convert28ToFloat(bg.aYOffset, 8))
+	bg.OutX = utils.ToFloat32(bg.aXOffset, 28, 8)
+	bg.OutY = utils.ToFloat32(bg.aYOffset, 28, 8)
 }
 
 func (bg *Background) BgAffineUpdate() {
-	bg.OutX += float32(utils.Convert16ToFloat(uint16(bg.Pb), 8))
-	bg.OutY += float32(utils.Convert16ToFloat(uint16(bg.Pd), 8))
+	bg.OutX += utils.ToFloat32(bg.Pb, 16, 8)
+	bg.OutY += utils.ToFloat32(bg.Pd, 16, 8)
 }
 
 func updateBackgrounds(gba *GBA, dispcnt *Dispcnt) *[4]Background {
@@ -690,8 +690,8 @@ func (gba *GBA) setAffineBackgroundPixel(bg *Background, x uint32) (uint32, bool
 	}
 
 	var (
-		pa   = float32(utils.Convert16ToFloat(uint16(bg.Pa), 8))
-		pc   = float32(utils.Convert16ToFloat(uint16(bg.Pc), 8))
+		pa   = utils.ToFloat32(bg.Pa, 16, 8)
+		pc   = utils.ToFloat32(bg.Pc, 16, 8)
 		xIdx = int(pa*float32(x) + bg.OutX)
 		yIdx = int(pc*float32(x) + bg.OutY)
 	)

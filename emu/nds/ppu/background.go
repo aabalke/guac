@@ -90,8 +90,8 @@ func (ppu *PPU) threeScanline(e *Engine, bgIdx, y uint32) {
 func (ppu *PPU) affineScanline(e *Engine, bgIdx, y uint32) {
 	wins := &e.Windows
 	bg := &e.Backgrounds[bgIdx]
-	pa := float64(utils.Convert16ToFloat(uint16(bg.Pa), 8))
-	pc := float64(utils.Convert16ToFloat(uint16(bg.Pc), 8))
+	pa := float64(utils.ToFloat32(bg.Pa, 16, 8))
+	pc := float64(utils.ToFloat32(bg.Pc, 16, 8))
 
 	base := bg.ScreenBaseBlock
 	tileBase := bg.CharBaseBlock
@@ -192,8 +192,8 @@ func (ppu *PPU) affine16Scanline(e *Engine, bgIdx, y uint32) {
 		charBase += e.Dispcnt.CharBase
 	}
 
-	pa := float64(utils.Convert16ToFloat(uint16(bg.Pa), 8))
-	pc := float64(utils.Convert16ToFloat(uint16(bg.Pc), 8))
+	pa := float64(utils.ToFloat32(bg.Pa, 16, 8))
+	pc := float64(utils.ToFloat32(bg.Pc, 16, 8))
 
 	for x := range uint32(SCREEN_WIDTH) {
 		if covered := e.BgOks[x]; covered {
@@ -292,8 +292,8 @@ func (ppu *PPU) directBmpScanline(e *Engine, bgIdx, y uint32) {
 
 	ptr := ppu.Vram.ReadGraphicalPtr(base)
 
-	pa := float64(utils.Convert16ToFloat(uint16(bg.Pa), 8))
-	pc := float64(utils.Convert16ToFloat(uint16(bg.Pc), 8))
+	pa := float64(utils.ToFloat32(bg.Pa, 16, 8))
+	pc := float64(utils.ToFloat32(bg.Pc, 16, 8))
 
 	for x := range uint32(SCREEN_WIDTH) {
 		if covered := e.BgOks[x]; covered {
@@ -356,8 +356,8 @@ func (ppu *PPU) bmpScanline(e *Engine, bgIdx, y uint32) {
 
 	ptr := ppu.Vram.ReadGraphicalPtr(base)
 
-	pa := float64(utils.Convert16ToFloat(uint16(bg.Pa), 8))
-	pc := float64(utils.Convert16ToFloat(uint16(bg.Pc), 8))
+	pa := float64(utils.ToFloat32(bg.Pa, 16, 8))
+	pc := float64(utils.ToFloat32(bg.Pc, 16, 8))
 
 	for x := range uint32(SCREEN_WIDTH) {
 		if covered := e.BgOks[x]; covered {

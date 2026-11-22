@@ -1,35 +1,29 @@
 package utils
 
-import "math"
+import (
+	"math"
 
-func Convert28ToFloat(v uint32, bitFractional uint8) float32 {
-	v &= 0xFFF_FFFF
-	s := int32(v<<4) >> 4
-	return float32(s) / float32(int(1)<<bitFractional)
+	"golang.org/x/exp/constraints"
+)
+
+/* ToFloat32 converts any integer type into a float32.
+*  The bitCnt specifies the number of bits the input has. e.g. a int32 would
+*  have 32, a custom integer int10 would have 10.
+*  The bitFractional is the number of bits which are fractional and under the
+*  decimal place.
+*  NOTE: All integers are treated as signed, even if the value has type unsigned
+ */
+func ToFloat32[T constraints.Integer](v T, bitCnt, bitFractional int) float32 {
+	// always signed, even if uint is input
+	shift := (64 - bitCnt)
+	a := int64(uint64(v)<<shift) >> shift
+	return float32(a) / float32(int(1)<<bitFractional)
 }
-
-//func Convert8_8Float(v int16) float32 {
-//	return float32(v>>8) + (float32(v&0xFF) / 256.0)
-//}
 
 func ConvertFromFloat(f float32, bitFractional uint8) uint32 {
 	scaled := f * float32(uint64(1)<<bitFractional)
 	val := int32(math.Round(float64(scaled)))
 	return uint32(val)
-}
-
-func ConvertToFloat(v uint32, bitFractional uint8) float32 {
-	return float32(int32(v)) / float32(int(1)<<bitFractional)
-}
-
-func Convert16ToFloat(v uint16, bitFractional uint8) float32 {
-	return float32(int16(v)) / float32(int(1)<<bitFractional)
-}
-
-func Convert10ToFloat(v uint16, bitFractional uint8) float32 {
-	v &= 0x3FF
-	s := int16(v<<6) >> 6
-	return float32(s) / float32(int(1)<<bitFractional)
 }
 
 func ConvertFromFloat4_0_12(f float32) uint16 {

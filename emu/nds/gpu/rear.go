@@ -31,9 +31,9 @@ func (r *RearPlane) Write(addr uint32, v uint8) {
 
 	switch addr {
 	case 0x350:
-		r.ClearColor = Convert15BitByte(r.ClearColor, v, false)
+		r.ClearColor = Convert15BitByte(r.ClearColor, v, 0)
 	case 0x351:
-		r.ClearColor = Convert15BitByte(r.ClearColor, v, true)
+		r.ClearColor = Convert15BitByte(r.ClearColor, v, 1)
 		r.FogEnabled = v&0x80 != 0
 	case 0x352:
 		r.ClearColor.A = float32(v&0x1F) / 0x1F

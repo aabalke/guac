@@ -14,11 +14,9 @@ type Color struct {
 }
 
 func MakeColorFrom15Bit(r, g, b uint8) Color {
-
 	r = (r << 3) | (r >> 2)
 	g = (g << 3) | (g >> 2)
 	b = (b << 3) | (b >> 2)
-
 	const d = 0xff
 	return Color{float32(r) / d, float32(g) / d, float32(b) / d, 1}
 }

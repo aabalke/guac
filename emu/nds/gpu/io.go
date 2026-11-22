@@ -21,7 +21,8 @@ func (r *Rasterizer) Read(addr uint32) uint8 {
 	case addr < 0x640:
 		return r.ReadVecTest(addr)
 	case addr < 0x680:
-		return r.ReadClipMtx(addr)
+		arr := gl.AsArray(&r.GeoEngine.ClipMatrix)
+		return uint8(utils.ConvertFromFloat(arr[(addr-0x640)/4], 12) >> (addr & 3))
 	case addr < 0x6A4:
 		return r.ReadVecMtx(addr)
 	}
@@ -73,20 +74,16 @@ func (r *Rasterizer) Read(addr uint32) uint8 {
 		return v
 
 	case 0x604:
-		poly, _ := r.GeoEngine.Buffers.bufGeo.GetCnts()
-		return uint8(poly)
+		return uint8(r.GeoEngine.Buffers.bufGeo.PolyCnt)
 
 	case 0x605:
-		poly, _ := r.GeoEngine.Buffers.bufGeo.GetCnts()
-		return uint8(poly >> 8)
+		return uint8(r.GeoEngine.Buffers.bufGeo.PolyCnt >> 8)
 
 	case 0x606:
-		_, vert := r.GeoEngine.Buffers.bufGeo.GetCnts()
-		return uint8(vert)
+		return uint8(r.GeoEngine.Buffers.bufGeo.VertCnt)
 
 	case 0x607:
-		_, vert := r.GeoEngine.Buffers.bufGeo.GetCnts()
-		return uint8(vert >> 8)
+		return uint8(r.GeoEngine.Buffers.bufGeo.VertCnt >> 8)
 	}
 
 	return 0
@@ -111,11 +108,6 @@ func (r *Rasterizer) ReadVecTest(addr uint32) uint8 {
 	default:
 		return 0
 	}
-}
-
-func (r *Rasterizer) ReadClipMtx(addr uint32) uint8 {
-	arr := gl.AsArray(&r.GeoEngine.ClipMatrix)
-	return uint8(utils.ConvertFromFloat(arr[(addr-0x640)/4], 12) >> (addr & 3))
 }
 
 func (r *Rasterizer) ReadVecMtx(addr uint32) uint8 {
@@ -154,8 +146,7 @@ func (r *Rasterizer) Write(addr uint32, v uint8) {
 		t := &r.GeoEngine.ToonTbl
 		addr -= 0x380
 		idx := addr / 2
-		hi := addr&1 != 0
-		t[idx] = Convert15BitByte(t[idx], v, hi)
+		t[idx] = Convert15BitByte(t[idx], v, uint8(addr&1))
 
 	case addr >= 0x358 && addr < 0x380:
 		r.WriteFog(addr, v)
@@ -207,10 +198,8 @@ func (r *Rasterizer) WriteFog(addr uint32, v uint8) {
 	}
 
 	switch addr {
-	case 0x358:
-		f.Color = Convert15BitByte(f.Color, v, false)
-	case 0x359:
-		f.Color = Convert15BitByte(f.Color, v, true)
+	case 0x358, 0x359:
+		f.Color = Convert15BitByte(f.Color, v, uint8(addr&1))
 	case 0x35A:
 		f.Color.A = float32(v&0x1F) / 0x1F
 

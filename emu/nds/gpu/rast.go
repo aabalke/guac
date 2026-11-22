@@ -57,7 +57,11 @@ type Disp3dCnt struct {
 }
 
 func (d *Disp3dCnt) Read(b uint8) uint8 {
-	return uint8(d.v >> (8 * b))
+	if b == 0 {
+		return uint8(d.v)
+	}
+
+	return uint8(d.v >> 8)
 }
 
 func (d *Disp3dCnt) Write(v, b uint8) {
@@ -110,11 +114,10 @@ func (e *Edge) Write(addr uint32, v uint8) {
 	addr -= 0x330
 
 	i := addr / 2
-	hi := addr&1 != 0
 
-	e.Color[i] = Convert15BitByte(e.Color[i], v, hi)
+	e.Color[i] = Convert15BitByte(e.Color[i], v, uint8(addr&1))
 
-	if hi {
+	if hi := addr&1 != 0; hi {
 		e.V[i] = (e.V[i] & 0x00FF) | (uint16(v) << 8)
 	} else {
 		e.V[i] = (e.V[i] & 0xFF00) | uint16(v)

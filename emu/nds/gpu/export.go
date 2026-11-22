@@ -42,7 +42,7 @@ func (e *Export) Export() {
 
 	polys := e.Rasterizer.Buffers.bufRen.Polys
 
-	e.ExportObj(polys)
+	e.ExportObj(polys[:])
 
 	fmt.Printf("Exported Scene\n")
 }
@@ -89,10 +89,10 @@ func (e *Export) exportPoly(p *Polygon) {
 		for i := 0; i < len(p.Vertices); i += 3 {
 			w := float32(p.Vertices[i].NdsTexture.Width)
 			h := float32(p.Vertices[i].NdsTexture.Height)
-			e.exportVertex(p.Vertices[i+2], w, h)
-			e.exportVertex(p.Vertices[i+1], w, h)
-			e.exportVertex(p.Vertices[i+0], w, h)
-			e.exportTexture(p.Vertices[i])
+			e.exportVertex(*p.Vertices[i+2], w, h)
+			e.exportVertex(*p.Vertices[i+1], w, h)
+			e.exportVertex(*p.Vertices[i+0], w, h)
+			e.exportTexture(*p.Vertices[i])
 			e.exportFace(3)
 		}
 
@@ -101,11 +101,11 @@ func (e *Export) exportPoly(p *Polygon) {
 		for i := 0; i < len(p.Vertices); i += 4 {
 			w := float32(p.Vertices[i].NdsTexture.Width)
 			h := float32(p.Vertices[i].NdsTexture.Height)
-			e.exportVertex(p.Vertices[i+3], w, h)
-			e.exportVertex(p.Vertices[i+2], w, h)
-			e.exportVertex(p.Vertices[i+1], w, h)
-			e.exportVertex(p.Vertices[i+0], w, h)
-			e.exportTexture(p.Vertices[i])
+			e.exportVertex(*p.Vertices[i+3], w, h)
+			e.exportVertex(*p.Vertices[i+2], w, h)
+			e.exportVertex(*p.Vertices[i+1], w, h)
+			e.exportVertex(*p.Vertices[i+0], w, h)
+			e.exportTexture(*p.Vertices[i])
 			e.exportFace(4)
 		}
 
@@ -116,18 +116,18 @@ func (e *Export) exportPoly(p *Polygon) {
 			h := float32(p.Vertices[i].NdsTexture.Height)
 
 			if clockwise := i&1 == 1; clockwise {
-				e.exportVertex(p.Vertices[i-2], w, h)
-				e.exportVertex(p.Vertices[i-1], w, h)
-				e.exportVertex(p.Vertices[i-0], w, h)
-				e.exportTexture(p.Vertices[i])
+				e.exportVertex(*p.Vertices[i-2], w, h)
+				e.exportVertex(*p.Vertices[i-1], w, h)
+				e.exportVertex(*p.Vertices[i-0], w, h)
+				e.exportTexture(*p.Vertices[i])
 				e.exportFace(3)
 				continue
 			}
 
-			e.exportVertex(p.Vertices[i-0], w, h)
-			e.exportVertex(p.Vertices[i-1], w, h)
-			e.exportVertex(p.Vertices[i-2], w, h)
-			e.exportTexture(p.Vertices[i])
+			e.exportVertex(*p.Vertices[i-0], w, h)
+			e.exportVertex(*p.Vertices[i-1], w, h)
+			e.exportVertex(*p.Vertices[i-2], w, h)
+			e.exportTexture(*p.Vertices[i])
 			e.exportFace(3)
 
 		}
@@ -139,11 +139,11 @@ func (e *Export) exportPoly(p *Polygon) {
 			w := float32(p.Vertices[i].NdsTexture.Width)
 			h := float32(p.Vertices[i].NdsTexture.Height)
 
-			e.exportVertex(p.Vertices[i+0], w, h)
-			e.exportVertex(p.Vertices[i+1], w, h)
-			e.exportVertex(p.Vertices[i-1], w, h)
-			e.exportVertex(p.Vertices[i-2], w, h)
-			e.exportTexture(p.Vertices[i])
+			e.exportVertex(*p.Vertices[i+0], w, h)
+			e.exportVertex(*p.Vertices[i+1], w, h)
+			e.exportVertex(*p.Vertices[i-1], w, h)
+			e.exportVertex(*p.Vertices[i-2], w, h)
+			e.exportTexture(*p.Vertices[i])
 			e.exportFace(4)
 		}
 	}

@@ -170,7 +170,7 @@ func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
 	arr := gl.AsArray(&m)
 
 	for i := range 16 {
-		arr[i] = utils.ConvertToFloat(params[i], 12)
+		arr[i] = utils.ToFloat32(params[i], 32, 12)
 	}
 
 	g.Stacks[mode].Curr = m
@@ -191,7 +191,7 @@ func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
 	j := 0
 	for i := range 16 {
 		if notLastCol := i&3 != 3; notLastCol {
-			arr[i] = utils.ConvertToFloat(params[j], 12)
+			arr[i] = utils.ToFloat32(params[j], 32, 12)
 			j++
 		}
 	}
@@ -212,7 +212,7 @@ func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
 	arr := gl.AsArray(&m)
 
 	for i := range 16 {
-		arr[i] = utils.ConvertToFloat(params[i], 12)
+		arr[i] = utils.ToFloat32(params[i], 32, 12)
 	}
 
 	g.Stacks[mode].Curr = m.Mul(g.Stacks[mode].Curr)
@@ -233,7 +233,7 @@ func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
 	j := 0
 	for i := range 16 {
 		if notLastCol := i&3 != 3; notLastCol {
-			arr[i] = utils.ConvertToFloat(params[j], 12)
+			arr[i] = utils.ToFloat32(params[j], 32, 12)
 			j++
 		}
 	}
@@ -256,7 +256,7 @@ func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
 	j := 0
 	for i := range 12 {
 		if notLastCol := i&3 != 3; notLastCol {
-			arr[i] = utils.ConvertToFloat(params[j], 12)
+			arr[i] = utils.ToFloat32(params[j], 32, 12)
 			j++
 		}
 	}
@@ -274,9 +274,9 @@ func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
 func MTX_SCALE(g *GeoEngine, params []uint32) {
 	mode := g.Mode
 	v := gl.Vector{
-		X: utils.ConvertToFloat(params[0], 12),
-		Y: utils.ConvertToFloat(params[1], 12),
-		Z: utils.ConvertToFloat(params[2], 12),
+		X: utils.ToFloat32(params[0], 32, 12),
+		Y: utils.ToFloat32(params[1], 32, 12),
+		Z: utils.ToFloat32(params[2], 32, 12),
 	}
 
 	// no effect on vector matrix - keeps light vector length intact
@@ -294,9 +294,9 @@ func MTX_SCALE(g *GeoEngine, params []uint32) {
 func MTX_TRANS(g *GeoEngine, params []uint32) {
 	mode := g.Mode
 	v := gl.Vector{
-		X: utils.ConvertToFloat(params[0], 12),
-		Y: utils.ConvertToFloat(params[1], 12),
-		Z: utils.ConvertToFloat(params[2], 12),
+		X: utils.ToFloat32(params[0], 32, 12),
+		Y: utils.ToFloat32(params[1], 32, 12),
+		Z: utils.ToFloat32(params[2], 32, 12),
 	}
 
 	g.Stacks[mode].Curr = g.Stacks[mode].Curr.Translate(v)
@@ -314,9 +314,9 @@ func COLOR(g *GeoEngine, params []uint32) {
 }
 
 func NORMAL(g *GeoEngine, params []uint32) {
-	x := utils.Convert10ToFloat(uint16(params[0]), 9)
-	y := utils.Convert10ToFloat(uint16(params[0]>>10), 9)
-	z := utils.Convert10ToFloat(uint16(params[0]>>20), 9)
+	x := utils.ToFloat32(params[0], 10, 9)
+	y := utils.ToFloat32(params[0]>>10, 10, 9)
+	z := utils.ToFloat32(params[0]>>20, 10, 9)
 
 	if tex := &g.Texture; tex.TransformationMode == 2 {
 
@@ -382,8 +382,8 @@ func TEXCOORD(g *GeoEngine, params []uint32) {
 	tex := &g.Texture
 	v := params[0]
 
-	tex.Sv = utils.Convert16ToFloat(uint16(v), 4)
-	tex.Tv = utils.Convert16ToFloat(uint16(v>>16), 4)
+	tex.Sv = utils.ToFloat32(v, 16, 4)
+	tex.Tv = utils.ToFloat32(v>>16, 16, 4)
 
 	if tex.TransformationMode != 1 {
 		tex.S = tex.Sv
@@ -404,65 +404,45 @@ func TEXCOORD(g *GeoEngine, params []uint32) {
 }
 
 func VTX_16(g *GeoEngine, params []uint32) {
-	x := utils.Convert16ToFloat(uint16(params[0]), 12)
-	y := utils.Convert16ToFloat(uint16(params[0]>>16), 12)
-	z := utils.Convert16ToFloat(uint16(params[1]), 12)
-	v := buildVertex(g, x, y, z, g.ActivePoly.Mode)
-	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
-	g.lastVertexPosition = v.Position
+	x := utils.ToFloat32(params[0], 16, 12)
+	y := utils.ToFloat32(params[0]>>16, 16, 12)
+	z := utils.ToFloat32(params[1], 16, 12)
+	buildVertex(g, x, y, z, g.ActivePoly.Mode)
 }
 
 func VTX_10(g *GeoEngine, params []uint32) {
-	x := utils.Convert10ToFloat(uint16(params[0]), 6)
-	y := utils.Convert10ToFloat(uint16(params[0]>>10), 6)
-	z := utils.Convert10ToFloat(uint16(params[0]>>20), 6)
-	v := buildVertex(g, x, y, z, g.ActivePoly.Mode)
-	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
-	g.lastVertexPosition = v.Position
+	x := utils.ToFloat32(params[0], 10, 6)
+	y := utils.ToFloat32(params[0]>>10, 10, 6)
+	z := utils.ToFloat32(params[0]>>20, 10, 6)
+	buildVertex(g, x, y, z, g.ActivePoly.Mode)
 }
 
 func VTX_XY(g *GeoEngine, params []uint32) {
-	x := utils.Convert16ToFloat(uint16(params[0]), 12)
-	y := utils.Convert16ToFloat(uint16(params[0]>>16), 12)
+	x := utils.ToFloat32(params[0], 16, 12)
+	y := utils.ToFloat32(params[0]>>16, 16, 12)
 	z := g.lastVertexPosition.Z
-	v := buildVertex(g, x, y, z, g.ActivePoly.Mode)
-	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
-	g.lastVertexPosition = v.Position
+	buildVertex(g, x, y, z, g.ActivePoly.Mode)
 }
 
 func VTX_XZ(g *GeoEngine, params []uint32) {
-	x := utils.Convert16ToFloat(uint16(params[0]), 12)
+	x := utils.ToFloat32(params[0], 16, 12)
 	y := g.lastVertexPosition.Y
-	z := utils.Convert16ToFloat(uint16(params[0]>>16), 12)
-	v := buildVertex(g, x, y, z, g.ActivePoly.Mode)
-	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
-	g.lastVertexPosition = v.Position
+	z := utils.ToFloat32(params[0]>>16, 16, 12)
+	buildVertex(g, x, y, z, g.ActivePoly.Mode)
 }
 
 func VTX_YZ(g *GeoEngine, params []uint32) {
 	x := g.lastVertexPosition.X
-	y := utils.Convert16ToFloat(uint16(params[0]), 12)
-	z := utils.Convert16ToFloat(uint16(params[0]>>16), 12)
-	v := buildVertex(g, x, y, z, g.ActivePoly.Mode)
-	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
-	g.lastVertexPosition = v.Position
+	y := utils.ToFloat32(params[0], 16, 12)
+	z := utils.ToFloat32(params[0]>>16, 16, 12)
+	buildVertex(g, x, y, z, g.ActivePoly.Mode)
 }
 
 func VTX_DIFF(g *GeoEngine, params []uint32) {
-	convert := func(v uint32) float32 {
-		v &= 0x3FF
-		sext := int16(v<<6) >> 6
-		f := float32(sext) / (1 << 9)
-		return f / 8.0
-	}
-
-	x := convert(params[0]) + g.lastVertexPosition.X
-	y := convert(params[0]>>10) + g.lastVertexPosition.Y
-	z := convert(params[0]>>20) + g.lastVertexPosition.Z
-
-	v := buildVertex(g, x, y, z, g.ActivePoly.Mode)
-	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
-	g.lastVertexPosition = v.Position
+	x := (utils.ToFloat32(params[0], 10, 9) / 8) + g.lastVertexPosition.X
+	y := (utils.ToFloat32(params[0]>>10, 10, 9) / 8) + g.lastVertexPosition.Y
+	z := (utils.ToFloat32(params[0]>>20, 10, 9) / 8) + g.lastVertexPosition.Z
+	buildVertex(g, x, y, z, g.ActivePoly.Mode)
 }
 
 func POLYGON_ATTR(g *GeoEngine, params []uint32) {
@@ -508,9 +488,9 @@ func LIGHT_VECTOR(g *GeoEngine, params []uint32) {
 	idx := params[0] >> 30
 	light := &g.LightData.Lights[idx]
 	light.Vector = g.Stacks[2].Curr.VecMul3x3(gl.Vector{
-		X: utils.Convert10ToFloat(uint16(params[0]), 9),
-		Y: utils.Convert10ToFloat(uint16(params[0]>>10), 9),
-		Z: utils.Convert10ToFloat(uint16(params[0]>>20), 9),
+		X: utils.ToFloat32(params[0], 10, 9),
+		Y: utils.ToFloat32(params[0]>>10, 10, 9),
+		Z: utils.ToFloat32(params[0]>>20, 10, 9),
 	})
 
 	// line of sight vector
@@ -543,9 +523,18 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 		g.ActivePoly.Texture = g.Texture
 
 		if g.ActivePoly.Cull != 0 {
-			g.Buffers.bufGeo.Polys = append(g.Buffers.bufGeo.Polys, g.ActivePoly)
+			buf := g.Buffers.bufGeo
+			buf.Polys[buf.PolyCnt] = g.ActivePoly
+			buf.PolyCnt++
+
+			if buf.PolyCnt >= MAX_POLY {
+				buf.PolyCnt = 0
+				g.Disp3dCnt.v |= 1 << 13
+				g.Disp3dCnt.PolygonRamOverflow = true
+			}
+
 		}
-		g.ActivePoly.Vertices = []gl.Vertex{}
+		g.ActivePoly.Vertices = []*gl.Vertex{}
 	}
 
 	v := g.pendingPolyAttr
@@ -556,8 +545,7 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 	g.ActivePoly.LightsEnabled[2] = (v>>2)&1 != 0
 	g.ActivePoly.LightsEnabled[3] = (v>>3)&1 != 0
 	g.ActivePoly.Mode = uint8(v>>4) & 3
-	g.ActivePoly.RenderBack = (v>>6)&1 != 0
-	g.ActivePoly.RenderFront = (v>>7)&1 != 0
+	g.ActivePoly.Cull = renderMethod[(v>>6)&3]
 	g.ActivePoly.SetNewTranslucentDepth = (v>>11)&1 != 0
 	g.ActivePoly.RenderFarPlanePolygons = (v>>12)&1 != 0
 	g.ActivePoly.RenderBehind1Dot = (v>>13)&1 != 0
@@ -567,17 +555,6 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 	g.ActivePoly.AlphaV = (v >> 16) & 0x1F
 	g.ActivePoly.Id = (v >> 24) & 0x3F
 	g.ActivePoly.PrimitiveType = uint8(params[0] & 3)
-
-	switch render := (v >> 6) & 3; render {
-	case RENDER_NONE:
-		g.ActivePoly.Cull = 0
-	case RENDER_BACK:
-		g.ActivePoly.Cull = gl.CullFront
-	case RENDER_FRNT:
-		g.ActivePoly.Cull = gl.CullBack
-	case RENDER_BOTH:
-		g.ActivePoly.Cull = gl.CullNone
-	}
 }
 
 func END_VTXS(g *GeoEngine, params []uint32) {}
@@ -599,12 +576,12 @@ func BOX_TEST(g *GeoEngine, params []uint32) {
 	// returns true if any face is within view volume
 	// cur do not have "return false if whole volume is located in box" may need
 	var (
-		x     = utils.Convert16ToFloat(uint16(params[0]), 12)
-		y     = utils.Convert16ToFloat(uint16(params[0]>>16), 12)
-		z     = utils.Convert16ToFloat(uint16(params[1]), 12)
-		w     = x + utils.Convert16ToFloat(uint16(params[1]>>16), 12)
-		h     = y + utils.Convert16ToFloat(uint16(params[2]), 12)
-		d     = z + utils.Convert16ToFloat(uint16(params[2]>>16), 12)
+		x     = utils.ToFloat32(params[0], 16, 12)
+		y     = utils.ToFloat32(params[0]>>16, 16, 12)
+		z     = utils.ToFloat32(params[1], 16, 12)
+		w     = x + utils.ToFloat32(params[1]>>16, 16, 12)
+		h     = y + utils.ToFloat32(params[2], 16, 12)
+		d     = z + utils.ToFloat32(params[2]>>16, 16, 12)
 		verts = []gl.VectorW{
 			g.ClipMatrix.MulVectorW(gl.VectorW{X: x, Y: y, Z: z, W: 1}),
 			g.ClipMatrix.MulVectorW(gl.VectorW{X: x, Y: h, Z: z, W: 1}),
@@ -622,9 +599,9 @@ func BOX_TEST(g *GeoEngine, params []uint32) {
 
 func POS_TEST(g *GeoEngine, params []uint32) {
 	vw := g.ClipMatrix.MulVectorW(gl.VectorW{
-		X: utils.Convert16ToFloat(uint16(params[0]), 12),
-		Y: utils.Convert16ToFloat(uint16(params[0]>>16), 12),
-		Z: utils.Convert16ToFloat(uint16(params[1]), 12),
+		X: utils.ToFloat32(params[0], 16, 12),
+		Y: utils.ToFloat32(params[0]>>16, 16, 12),
+		Z: utils.ToFloat32(params[1], 16, 12),
 		W: 1.0,
 	})
 
@@ -638,9 +615,9 @@ func POS_TEST(g *GeoEngine, params []uint32) {
 
 func VEC_TEST(g *GeoEngine, params []uint32) {
 	v := g.Stacks[2].Curr.VecMul3x3(gl.Vector{
-		X: utils.Convert10ToFloat(uint16(params[0]), 9),
-		Y: utils.Convert10ToFloat(uint16(params[0]>>10), 9),
-		Z: utils.Convert10ToFloat(uint16(params[0]>>20), 9),
+		X: utils.ToFloat32(params[0], 10, 9),
+		Y: utils.ToFloat32(params[0]>>10, 10, 9),
+		Z: utils.ToFloat32(params[0]>>20, 10, 9),
 	})
 	g.VecTestData = [3]uint16{
 		utils.ConvertFromFloat4_0_12(v.X),

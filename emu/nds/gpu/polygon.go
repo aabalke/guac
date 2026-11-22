@@ -11,19 +11,17 @@ const (
 	PRIM_QUAD_STRIP
 )
 
-const (
-	RENDER_NONE = iota
-	RENDER_BACK
-	RENDER_FRNT
-	RENDER_BOTH
-)
+var renderMethod = [...]gl.Cull{
+	0,
+	gl.CullFront,
+	gl.CullBack,
+	gl.CullNone,
+}
 
 type Polygon struct {
 	v                      uint32
 	LightsEnabled          [4]bool
 	Mode                   uint8
-	RenderBack             bool
-	RenderFront            bool
 	SetNewTranslucentDepth bool
 	RenderFarPlanePolygons bool
 	RenderBehind1Dot       bool
@@ -34,11 +32,11 @@ type Polygon struct {
 	Id                     uint32
 	Cull                   gl.Cull
 	PrimitiveType          uint8
-	Vertices               []gl.Vertex
+	Vertices               []*gl.Vertex
 	Texture                Texture
 }
 
-func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) gl.Vertex {
+func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) {
 	// have to make a copy instead of ref if multi threaded in old version
 	t := &g.Texture
 
@@ -56,7 +54,11 @@ func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) gl.Vertex {
 	}
 
 	pos := gl.VectorW{X: x, Y: y, Z: z, W: 1.0}
-	v := gl.Vertex{
+
+	buf := g.Buffers.bufGeo
+
+	v := &buf.Verts[buf.VertCnt]
+	*v = gl.Vertex{
 		Position:      pos,
 		Color:         gl.Color{R: g.Color.R, G: g.Color.G, B: g.Color.B, A: 1},
 		S:             t.S,
@@ -71,6 +73,14 @@ func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) gl.Vertex {
 		},
 	}
 
+	buf.VertCnt++
+
+	if buf.VertCnt >= MAX_VERT {
+		buf.VertCnt = 0
+		g.Disp3dCnt.v |= 1 << 13
+		g.Disp3dCnt.PolygonRamOverflow = true
+	}
+
 	if t.Format != TEX_FMT_NONE {
 		v.NdsTexture.Width = int(t.SizeS)
 		v.NdsTexture.Height = int(t.SizeT)
@@ -81,16 +91,6 @@ func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) gl.Vertex {
 		v.NdsTexture.CachedTexture = g.TextureCache.Get(g.Vram, t)
 	}
 
-	return v
-}
-
-func (p *Polygon) isAlpha() bool {
-	// Check if the texture contains an alpha value (and we're using it)
-
-	if (p.Texture.Format == TEX_FMT_A3I5 || p.Texture.Format == TEX_FMT_A5I3) &&
-		(p.Mode == 0 || p.Mode == 2) {
-		return true
-	}
-
-	return p.Alpha > 0 && p.Alpha < 1
+	g.ActivePoly.Vertices = append(g.ActivePoly.Vertices, v)
+	g.lastVertexPosition = v.Position
 }
