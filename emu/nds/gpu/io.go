@@ -22,7 +22,7 @@ func (r *Rasterizer) Read(addr uint32) uint8 {
 		return r.ReadVecTest(addr)
 	case addr < 0x680:
 		arr := gl.AsArray(&r.GeoEngine.ClipMatrix)
-		return uint8(utils.ConvertFromFloat(arr[(addr-0x640)/4], 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(arr[(addr-0x640)/4], 12) >> (addr & 3))
 	case addr < 0x6A4:
 		return r.ReadVecMtx(addr)
 	}
@@ -115,23 +115,23 @@ func (r *Rasterizer) ReadVecMtx(addr uint32) uint8 {
 
 	switch addr &^ 3 {
 	case 0x680:
-		return uint8(utils.ConvertFromFloat(mtx.X00, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X00, 12) >> (addr & 3))
 	case 0x684:
-		return uint8(utils.ConvertFromFloat(mtx.X01, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X01, 12) >> (addr & 3))
 	case 0x688:
-		return uint8(utils.ConvertFromFloat(mtx.X02, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X02, 12) >> (addr & 3))
 	case 0x68C:
-		return uint8(utils.ConvertFromFloat(mtx.X10, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X10, 12) >> (addr & 3))
 	case 0x690:
-		return uint8(utils.ConvertFromFloat(mtx.X11, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X11, 12) >> (addr & 3))
 	case 0x694:
-		return uint8(utils.ConvertFromFloat(mtx.X12, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X12, 12) >> (addr & 3))
 	case 0x698:
-		return uint8(utils.ConvertFromFloat(mtx.X20, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X20, 12) >> (addr & 3))
 	case 0x69C:
-		return uint8(utils.ConvertFromFloat(mtx.X21, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X21, 12) >> (addr & 3))
 	case 0x6A0:
-		return uint8(utils.ConvertFromFloat(mtx.X22, 12) >> (addr & 3))
+		return uint8(utils.FromFloat32(mtx.X22, 12) >> (addr & 3))
 	}
 
 	panic(fmt.Sprintf("VEC MTX READ FROM NON VEC MTX ADDR %08X", addr))

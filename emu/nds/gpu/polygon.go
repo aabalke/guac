@@ -36,7 +36,7 @@ type Polygon struct {
 	Texture                Texture
 }
 
-func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) {
+func buildVertex(g *GeoEngine, x, y, z float32) {
 	// have to make a copy instead of ref if multi threaded in old version
 	t := &g.Texture
 
@@ -66,10 +66,9 @@ func buildVertex(g *GeoEngine, x, y, z float32, mode uint8) {
 		Output:        g.ClipMatrix.MulVectorW(pos),
 		WorldPosition: g.WorldMatrix.MulVectorW(pos),
 		NdsTexture: &gl.Texture{
-			Mode:        mode,
+			Mode:        g.ActivePoly.Mode,
 			ToonTbl:     &g.ToonTbl,
 			IsHighlight: g.Disp3dCnt.HighlightShading,
-			Param:       t.param,
 		},
 	}
 

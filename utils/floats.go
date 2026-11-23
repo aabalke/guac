@@ -20,13 +20,13 @@ func ToFloat32[T constraints.Integer](v T, bitCnt, bitFractional int) float32 {
 	return float32(a) / float32(int(1)<<bitFractional)
 }
 
-func ConvertFromFloat(f float32, bitFractional uint8) uint32 {
-	scaled := f * float32(uint64(1)<<bitFractional)
+func FromFloat32(f float32, bitFractional int) uint32 {
+	scaled := f * float32(int(1)<<bitFractional)
 	val := int32(math.Round(float64(scaled)))
 	return uint32(val)
 }
 
-func ConvertFromFloat4_0_12(f float32) uint16 {
+func FromFloat32To4_12(f float32) uint16 {
 	const (
 		bitFractional = 12
 		totalBits     = 16

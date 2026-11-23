@@ -4,21 +4,14 @@ import (
 	"math"
 )
 
-type VRAM interface {
-	ReadTexture(uint32) uint8
-	ReadPalTexture(uint32) uint16
-}
-
 type Texture struct {
+	CachedTexture    *[]Color
+	ToonTbl          *[32]Color
 	Width, Height    int
+	Mode             uint8
 	RepeatS, RepeatT bool
 	FlipS, FlipT     bool
-	CachedTexture    *[]Color
-	Mode             uint8
-	ToonTbl          *[32]Color
 	IsHighlight      bool
-
-	Param uint32
 }
 
 func (t *Texture) Sample(u, v float32) Color {

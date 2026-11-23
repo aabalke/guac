@@ -407,42 +407,42 @@ func VTX_16(g *GeoEngine, params []uint32) {
 	x := utils.ToFloat32(params[0], 16, 12)
 	y := utils.ToFloat32(params[0]>>16, 16, 12)
 	z := utils.ToFloat32(params[1], 16, 12)
-	buildVertex(g, x, y, z, g.ActivePoly.Mode)
+	buildVertex(g, x, y, z)
 }
 
 func VTX_10(g *GeoEngine, params []uint32) {
 	x := utils.ToFloat32(params[0], 10, 6)
 	y := utils.ToFloat32(params[0]>>10, 10, 6)
 	z := utils.ToFloat32(params[0]>>20, 10, 6)
-	buildVertex(g, x, y, z, g.ActivePoly.Mode)
+	buildVertex(g, x, y, z)
 }
 
 func VTX_XY(g *GeoEngine, params []uint32) {
 	x := utils.ToFloat32(params[0], 16, 12)
 	y := utils.ToFloat32(params[0]>>16, 16, 12)
 	z := g.lastVertexPosition.Z
-	buildVertex(g, x, y, z, g.ActivePoly.Mode)
+	buildVertex(g, x, y, z)
 }
 
 func VTX_XZ(g *GeoEngine, params []uint32) {
 	x := utils.ToFloat32(params[0], 16, 12)
 	y := g.lastVertexPosition.Y
 	z := utils.ToFloat32(params[0]>>16, 16, 12)
-	buildVertex(g, x, y, z, g.ActivePoly.Mode)
+	buildVertex(g, x, y, z)
 }
 
 func VTX_YZ(g *GeoEngine, params []uint32) {
 	x := g.lastVertexPosition.X
 	y := utils.ToFloat32(params[0], 16, 12)
 	z := utils.ToFloat32(params[0]>>16, 16, 12)
-	buildVertex(g, x, y, z, g.ActivePoly.Mode)
+	buildVertex(g, x, y, z)
 }
 
 func VTX_DIFF(g *GeoEngine, params []uint32) {
 	x := (utils.ToFloat32(params[0], 10, 9) / 8) + g.lastVertexPosition.X
 	y := (utils.ToFloat32(params[0]>>10, 10, 9) / 8) + g.lastVertexPosition.Y
 	z := (utils.ToFloat32(params[0]>>20, 10, 9) / 8) + g.lastVertexPosition.Z
-	buildVertex(g, x, y, z, g.ActivePoly.Mode)
+	buildVertex(g, x, y, z)
 }
 
 func POLYGON_ATTR(g *GeoEngine, params []uint32) {
@@ -451,7 +451,6 @@ func POLYGON_ATTR(g *GeoEngine, params []uint32) {
 
 func TEXIMAGE_PARAM(g *GeoEngine, params []uint32) {
 	v := params[0]
-	g.Texture.param = v
 	g.Texture.VramOffset = (v & 0xFFFF) * 8
 	g.Texture.RepeatS = (v>>16)&1 != 0
 	g.Texture.RepeatT = (v>>17)&1 != 0
@@ -506,14 +505,12 @@ func LIGHT_COLOR(g *GeoEngine, params []uint32) {
 }
 
 func SHININESS(g *GeoEngine, params []uint32) {
-	sTbl := &g.LightData.ShininessTbl
-
 	var i uint32
 	for _, v := range params {
-		sTbl[i+0] = float32(v&0xFF) / 0xFF
-		sTbl[i+1] = float32((v>>8)&0xFF) / 0xFF
-		sTbl[i+2] = float32((v>>16)&0xFF) / 0xFF
-		sTbl[i+3] = float32((v>>24)&0xFF) / 0xFF
+		g.LightData.ShininessTbl[i+0] = float32(v&0xFF) / 0xFF
+		g.LightData.ShininessTbl[i+1] = float32((v>>8)&0xFF) / 0xFF
+		g.LightData.ShininessTbl[i+2] = float32((v>>16)&0xFF) / 0xFF
+		g.LightData.ShininessTbl[i+3] = float32((v>>24)&0xFF) / 0xFF
 		i += 4
 	}
 }
@@ -606,10 +603,10 @@ func POS_TEST(g *GeoEngine, params []uint32) {
 	})
 
 	g.PosTestData = [4]uint32{
-		utils.ConvertFromFloat(vw.X, 12),
-		utils.ConvertFromFloat(vw.Y, 12),
-		utils.ConvertFromFloat(vw.Z, 12),
-		utils.ConvertFromFloat(vw.W, 12),
+		utils.FromFloat32(vw.X, 12),
+		utils.FromFloat32(vw.Y, 12),
+		utils.FromFloat32(vw.Z, 12),
+		utils.FromFloat32(vw.W, 12),
 	}
 }
 
@@ -620,8 +617,8 @@ func VEC_TEST(g *GeoEngine, params []uint32) {
 		Z: utils.ToFloat32(params[0]>>20, 10, 9),
 	})
 	g.VecTestData = [3]uint16{
-		utils.ConvertFromFloat4_0_12(v.X),
-		utils.ConvertFromFloat4_0_12(v.Y),
-		utils.ConvertFromFloat4_0_12(v.Z),
+		utils.FromFloat32To4_12(v.X),
+		utils.FromFloat32To4_12(v.Y),
+		utils.FromFloat32To4_12(v.Z),
 	}
 }

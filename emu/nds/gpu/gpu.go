@@ -82,7 +82,6 @@ type Texture struct {
 	TransformationMode uint32
 	PaletteBaseAddr    uint32
 	PitchShift         uint32
-	param              uint32
 	RepeatS, RepeatT   bool
 	FlipS, FlipT       bool
 	TransparentZero    bool

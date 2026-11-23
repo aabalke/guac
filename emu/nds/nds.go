@@ -191,11 +191,8 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 
 	nds.Scheduler.Schedule(nds.RegisteredEvents.ScanlineEnd, CYCLES_HBLANK, nil)
 
-	nds.ppu.Rasterizer.Vram.SyncTextures(
-
-		&nds.ppu.Vram.TextureSlots,
-		&nds.ppu.Vram.TexPalSlots,
-	)
+	nds.ppu.Rasterizer.Vram.TextureSlots = &nds.ppu.Vram.TextureSlots
+	nds.ppu.Rasterizer.Vram.TexPalSlots = &nds.ppu.Vram.TexPalSlots
 
 	return nds
 }

@@ -58,41 +58,25 @@ func (r *RearPlane) Cache() {
 	const (
 		SLOT2_BASE = 0x40000
 		SLOT3_BASE = 0x60000
-		WIDTH      = 256
-		HEIGHT     = 256
+		REAR_SIZE  = uint32(256 * 256)
 	)
 
-	for y := range HEIGHT {
-		for x := range WIDTH {
+	for i := range REAR_SIZE {
 
-			i := x + y*WIDTH
-
-			addr := uint32(i) * 2
-			colorData := uint16(vram.ReadTexture(SLOT2_BASE + addr))
-			colorData |= uint16(vram.ReadTexture(SLOT2_BASE+addr+1)) << 8
-
-			c := gl.MakeColorFrom15Bit(
-				uint8(colorData)&0x1F,
-				uint8(colorData>>5)&0x1F,
-				uint8(colorData>>10)&0x1F,
-			)
-
-			if transparent := colorData&0x8000 == 0; transparent {
-				c.A = 0
-			}
-
-			depthData := uint16(vram.ReadTexture(SLOT3_BASE + addr))
-			depthData |= uint16(vram.ReadTexture(SLOT3_BASE+addr+1)) << 8
-
-			depth := uint32(depthData &^ 0x8000)
-			//depth = (depth * 0x200) + ((depth + 1)/ 0x8000) * 0x1FF //gbatek wrong
-			depth = (depth * 0x200) + 0x1FF // desmume / ndsemu say this correct
-
-			fog := depthData&0x8000 != 0
-
-			r.Color[i] = c
-			r.Depth[i] = float64(depth)
-			r.Fog[i] = fog
+		colorData := vram.ReadTexture16(SLOT2_BASE + i*2)
+		if transparent := colorData&0x8000 == 0; transparent {
+			r.Color[i] = gl.Transparent
+		} else {
+			r.Color[i] = Write15BitColor(uint32(colorData))
 		}
+
+		depthData := vram.ReadTexture16(SLOT3_BASE + i*2)
+
+		depth := uint32(depthData &^ 0x8000)
+		//depth = (depth * 0x200) + ((depth + 1)/ 0x8000) * 0x1FF //gbatek wrong
+		depth = (depth * 0x200) + 0x1FF // desmume / ndsemu say this correct
+
+		r.Depth[i] = float64(depth)
+		r.Fog[i] = depthData&0x8000 != 0
 	}
 }

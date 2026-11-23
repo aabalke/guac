@@ -94,7 +94,7 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 			nds.irq9.SetIRQ(0)
 		}
 
-	case 215:
+	case 214:
 		if nds.ppu.EngineA.Dispcnt.Is3D {
 			//nds.ppu.Rasterizer.Vram.SyncTextures(
 			//	&nds.ppu.Vram.TextureSlots,

@@ -60,19 +60,14 @@ func (t *TextureCache) getDirect(vram *Vram, tex *Texture) *[]gl.Color {
 		for x := range tex.SizeS {
 			i := x + (y * tex.SizeS)
 			addr := tex.VramOffset + (i * 2)
-			data := uint32(vram.ReadTexture(addr + 0))
-			data |= uint32(vram.ReadTexture(addr+1)) << 8
+			data := vram.ReadTexture16(addr)
 
 			if transparent := data&0x8000 == 0; transparent {
 				out[i] = gl.Transparent
 				continue
 			}
 
-			out[i] = gl.MakeColorFrom15Bit(
-				uint8(data&0x1F),
-				uint8(data>>5)&0x1F,
-				uint8(data>>10)&0x1F,
-			)
+			out[i] = Write15BitColor(uint32(data))
 		}
 	}
 
@@ -90,29 +85,19 @@ func (t *TextureCache) getPaletted(vram *Vram, tex *Texture, bitsPerTexel, bitsP
 		palBase *= 0x10
 	}
 
-	for y := range tex.SizeT {
-		for x := range tex.SizeS {
-			i := uint32(x + (y * tex.SizeS))
+	for i := range tex.SizeS * tex.SizeT {
 
-			palIdx := uint32(vram.ReadTexture(tex.VramOffset + (i >> bitsPerTexelShift)))
-			palIdx = (palIdx >> ((i & ((8 / bitsPerTexel) - 1)) * bitsPerTexel)) & ((1 << bitsPerTexel) - 1)
+		palIdx := uint32(vram.ReadTexture(tex.VramOffset + (i >> bitsPerTexelShift)))
+		palIdx = (palIdx >> ((i & ((8 / bitsPerTexel) - 1)) * bitsPerTexel)) & ((1 << bitsPerTexel) - 1)
 
-			if palIdx == 0 && tex.TransparentZero {
-				out[i] = gl.Transparent
-				continue
-			}
-
-			// palettes take up 2 bytes each
-			palIdx *= 2
-
-			data := vram.ReadPalTexture(palBase + palIdx)
-
-			out[i] = gl.MakeColorFrom15Bit(
-				uint8(data)&0x1F,
-				uint8(data>>5)&0x1F,
-				uint8(data>>10)&0x1F,
-			)
+		if palIdx == 0 && tex.TransparentZero {
+			out[i] = gl.Transparent
+			continue
 		}
+
+		// palettes take up 2 bytes each
+		data := vram.ReadPalTexture(palBase + palIdx*2)
+		out[i] = Write15BitColor(uint32(data))
 	}
 
 	return &out
@@ -123,28 +108,21 @@ func (t *TextureCache) getTranslucent(vram *Vram, tex *Texture, colorBits uint8)
 
 	tex.PaletteBaseAddr *= 0x10
 
-	for y := range tex.SizeT {
-		for x := range tex.SizeS {
+	for i := range tex.SizeS * tex.SizeT {
 
-			var (
-				i        = (x + (y * tex.SizeS))
-				palIdx   = uint32(vram.ReadTexture(tex.VramOffset + i))
-				colorIdx = (palIdx & ((1 << colorBits) - 1)) * 2
-				data     = vram.ReadPalTexture(tex.PaletteBaseAddr + colorIdx)
-			)
+		var (
+			palIdx   = uint32(vram.ReadTexture(tex.VramOffset + i))
+			colorIdx = (palIdx & ((1 << colorBits) - 1)) * 2
+			data     = vram.ReadPalTexture(tex.PaletteBaseAddr + colorIdx)
+		)
 
-			out[i] = gl.MakeColorFrom15Bit(
-				uint8(data&0x1F),
-				uint8(data>>5)&0x1F,
-				uint8(data>>10)&0x1F,
-			)
+		out[i] = Write15BitColor(uint32(data))
 
-			switch colorBits {
-			case 3:
-				out[i].A = float32(palIdx>>3) / 31
-			case 5:
-				out[i].A = float32(palIdx>>5) / 7
-			}
+		switch colorBits {
+		case 3:
+			out[i].A = float32(palIdx>>3) / 31
+		case 5:
+			out[i].A = float32(palIdx>>5) / 7
 		}
 	}
 
@@ -152,7 +130,6 @@ func (t *TextureCache) getTranslucent(vram *Vram, tex *Texture, colorBits uint8)
 }
 
 // rasky/ndsemu
-
 func (t *TextureCache) getCompressed(vram *Vram, tex *Texture) *[]gl.Color {
 	off := tex.VramOffset
 	out := make([]gl.Color, tex.SizeS*tex.SizeT)
@@ -173,31 +150,34 @@ func (t *TextureCache) getCompressed(vram *Vram, tex *Texture) *[]gl.Color {
 		for x := uint32(0); x < tex.SizeS; x += 4 {
 
 			var (
-				xtra = (uint32(vram.ReadTexture(xtraoff+0)) |
-					uint32(vram.ReadTexture(xtraoff+1))<<8)
-
-				mode    = xtra >> 14
-				paloff  = uint32(xtra & 0x3FFF)
-				palAddr = (tex.PaletteBaseAddr * 0x10) + paloff*4
+				palInfo = uint32(vram.ReadTexture16(xtraoff))
+				mode    = palInfo >> 14
+				paloff  = (palInfo & 0x3FFF) * 4
+				palAddr = (tex.PaletteBaseAddr * 0x10) + paloff
 
 				colors = [4]uint16{
 					vram.ReadPalTexture(palAddr + 0),
 					vram.ReadPalTexture(palAddr + 2),
 				}
 			)
+
 			xtraoff += 2
 
 			switch mode {
 			case 0:
 				colors[2] = vram.ReadPalTexture(palAddr + 4)
 			case 1:
-				colors[2] = blendMode1(colors[0], colors[1])
+				r0, g0, b0 := colors[0]&0x1F, (colors[0]>>5)&0x1F, (colors[0]>>10)&0x1F
+				r1, g1, b1 := colors[1]&0x1F, (colors[1]>>5)&0x1F, (colors[1]>>10)&0x1F
+				colors[2] = ((r0 + r1) / 2) | (((g0 + g1) / 2) << 5) | (((b0 + b1) / 2) << 10)
 			case 2:
 				colors[2] = vram.ReadPalTexture(palAddr + 4)
 				colors[3] = vram.ReadPalTexture(palAddr + 6)
 			case 3:
-				colors[2] = blendMode3(colors[0], colors[1])
-				colors[3] = blendMode3(colors[1], colors[0])
+				r0, g0, b0 := colors[0]&0x1F, (colors[0]>>5)&0x1F, (colors[0]>>10)&0x1F
+				r1, g1, b1 := colors[1]&0x1F, (colors[1]>>5)&0x1F, (colors[1]>>10)&0x1F
+				colors[2] = ((r0*5 + r1*3) / 8) | (((g0*5 + g1*3) / 8) << 5) | (((b0*5 + b1*3) / 8) << 10)
+				colors[3] = ((r1*5 + r0*3) / 8) | (((g1*5 + g0*3) / 8) << 5) | (((b1*5 + b0*3) / 8) << 10)
 			}
 
 			for j := range uint32(4) {
@@ -212,47 +192,11 @@ func (t *TextureCache) getCompressed(vram *Vram, tex *Texture) *[]gl.Color {
 						continue
 					}
 
-					out[k] = gl.MakeColorFrom15Bit(
-						uint8(colors[tex]&0x1F),
-						uint8(colors[tex]>>5)&0x1F,
-						uint8(colors[tex]>>10)&0x1F,
-					)
+					out[k] = Write15BitColor(uint32(colors[tex]))
 				}
 			}
 		}
 	}
 
 	return &out
-}
-
-func blendMode1(a, b uint16) uint16 {
-	aR := uint16(a) & 0x1F
-	aG := uint16(a>>5) & 0x1F
-	aB := uint16(a>>10) & 0x1F
-
-	bR := uint16(b) & 0x1F
-	bG := uint16(b>>5) & 0x1F
-	bB := uint16(b>>10) & 0x1F
-
-	oR := (((aR + bR) / 2) & 0x1F)
-	oG := (((aG + bG) / 2) & 0x1F) << 5
-	oB := (((aB + bB) / 2) & 0x1F) << 10
-
-	return oR | oG | oB
-}
-
-func blendMode3(a, b uint16) uint16 {
-	aR := uint16(a) & 0x1F
-	aG := uint16(a>>5) & 0x1F
-	aB := uint16(a>>10) & 0x1F
-
-	bR := uint16(b) & 0x1F
-	bG := uint16(b>>5) & 0x1F
-	bB := uint16(b>>10) & 0x1F
-
-	oR := (((aR*5 + bR*3) / 8) & 0x1F)
-	oG := (((aG*5 + bG*3) / 8) & 0x1F) << 5
-	oB := (((aB*5 + bB*3) / 8) & 0x1F) << 10
-
-	return oR | oG | oB
 }
