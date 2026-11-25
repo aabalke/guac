@@ -353,12 +353,12 @@ func (b *Bus9) Write32(addr, v uint32) {
 
 		if geo := addr >= 0x4000440 && addr < 0x40005CC; geo {
 			v := gpu.FifoEntry{Cmd: (addr & 0x1FC) >> 2, Param: v}
-			b.M.Ppu.Rasterizer.GeoEngine.WriteGX(v)
+			b.M.Ppu.Gpu.GeoEngine.WriteGX(v)
 			return
 		}
 
 		if gxfifo := addr >= 0x400_0400 && addr < 0x4000440; gxfifo {
-			b.M.Ppu.Rasterizer.GeoEngine.WriteFifo(v)
+			b.M.Ppu.Gpu.GeoEngine.WriteFifo(v)
 			return
 		}
 

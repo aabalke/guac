@@ -65,7 +65,7 @@ func (ppu *PPU) threeScanline(e *Engine, bgIdx, y uint32) {
 			continue
 		}
 
-		r := ppu.Rasterizer.Render
+		r := ppu.Gpu.Render
 		pal, alpha := uint16(r.Palettes[i]), r.Alphas[i]
 
 		if noblend := ppu.EngineA.Blend.Mode == 0; noblend {

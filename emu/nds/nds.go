@@ -191,8 +191,8 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 
 	nds.Scheduler.Schedule(nds.RegisteredEvents.ScanlineEnd, CYCLES_HBLANK, nil)
 
-	nds.ppu.Rasterizer.Vram.TextureSlots = &nds.ppu.Vram.TextureSlots
-	nds.ppu.Rasterizer.Vram.TexPalSlots = &nds.ppu.Vram.TexPalSlots
+	nds.ppu.Gpu.Vram.TextureSlots = &nds.ppu.Vram.TextureSlots
+	nds.ppu.Gpu.Vram.TexPalSlots = &nds.ppu.Vram.TexPalSlots
 
 	return nds
 }
@@ -383,5 +383,5 @@ func (nds *Nds) OnTimerOverflow(t *timer.Timer, late int64) {
 }
 
 func (nds *Nds) IsGXFIFORequesting() bool {
-	return nds.ppu.Rasterizer.GeoEngine.Fifo.Length() < gpu.SIZE_FIFO/2
+	return nds.ppu.Gpu.GeoEngine.Fifo.Length() < gpu.SIZE_FIFO/2
 }

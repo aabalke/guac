@@ -3,13 +3,16 @@ package gpu
 import (
 	"fmt"
 
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
+	"github.com/aabalke/guac/emu/nds/gpu/rast"
 	"github.com/aabalke/guac/utils"
 )
 
-func (r *Rasterizer) Read(addr uint32) uint8 {
-	if addr >= 0x358 && addr < 0x380 {
-		return r.ReadFog(addr)
+func (g *Gpu) Read(addr uint32) uint8 {
+	switch {
+	case addr >= 0x330 && addr < 0x340:
+		return uint8(g.Edge.V[(addr-0x330)/2] >> (addr & 1))
+	case addr >= 0x358 && addr < 0x380:
+		return g.ReadFog(addr)
 	}
 
 	switch {
@@ -17,44 +20,44 @@ func (r *Rasterizer) Read(addr uint32) uint8 {
 		// fall
 	case addr < 0x630:
 		addr -= 0x620
-		return uint8(r.GeoEngine.PosTestData[addr/4] >> ((addr & 3) * 8))
+		return uint8(g.GeoEngine.PosTestData[addr/4] >> ((addr & 3) * 8))
 	case addr < 0x640:
-		return r.ReadVecTest(addr)
+		return g.ReadVecTest(addr)
 	case addr < 0x680:
-		arr := gl.AsArray(&r.GeoEngine.ClipMatrix)
+		arr := rast.AsArray(&g.GeoEngine.ClipMatrix)
 		return uint8(utils.FromFloat32(arr[(addr-0x640)/4], 12) >> (addr & 3))
 	case addr < 0x6A4:
-		return r.ReadVecMtx(addr)
+		return g.ReadVecMtx(addr)
 	}
 
 	switch addr {
 	case 0x60, 0x61:
-		return r.GeoEngine.Disp3dCnt.Read(uint8(addr & 1))
+		return g.GeoEngine.Disp3dCnt.Read(uint8(addr & 1))
 	case 0x62, 0x63:
 		return 0
 
 	case 0x600:
-		if r.GeoEngine.TestInView {
+		if g.GeoEngine.TestInView {
 			return 1 << 1
 		}
 		return 0
 
 	case 0x601:
-		v := uint8(r.GeoEngine.csp) & 0x1F
-		v |= uint8(r.GeoEngine.psp) << 5
+		v := uint8(g.GeoEngine.csp) & 0x1F
+		v |= uint8(g.GeoEngine.psp) << 5
 
-		if r.GeoEngine.StackOverflow {
+		if g.GeoEngine.StackOverflow {
 			v |= 1 << 7
 		}
 
 		return v
 
 	case 0x602:
-		return uint8(r.GeoEngine.Fifo.Length())
+		return uint8(g.GeoEngine.Fifo.Length())
 
 	case 0x603:
 
-		fifoLen := r.GeoEngine.Fifo.Length()
+		fifoLen := g.GeoEngine.Fifo.Length()
 
 		v := uint8(fifoLen >> 8)
 
@@ -66,31 +69,31 @@ func (r *Rasterizer) Read(addr uint32) uint8 {
 			v |= 1 << 2
 		}
 
-		if r.GeoEngine.Busy {
+		if g.GeoEngine.Busy {
 			v |= 1 << 3
 		}
 
-		v |= r.GeoEngine.FifoIrq << 5
+		v |= g.GeoEngine.FifoIrq << 5
 		return v
 
 	case 0x604:
-		return uint8(r.GeoEngine.Buffers.bufGeo.PolyCnt)
+		return uint8(g.GeoEngine.Buffers.bufGeo.PolyCnt)
 
 	case 0x605:
-		return uint8(r.GeoEngine.Buffers.bufGeo.PolyCnt >> 8)
+		return uint8(g.GeoEngine.Buffers.bufGeo.PolyCnt >> 8)
 
 	case 0x606:
-		return uint8(r.GeoEngine.Buffers.bufGeo.VertCnt)
+		return uint8(g.GeoEngine.Buffers.bufGeo.VertCnt)
 
 	case 0x607:
-		return uint8(r.GeoEngine.Buffers.bufGeo.VertCnt >> 8)
+		return uint8(g.GeoEngine.Buffers.bufGeo.VertCnt >> 8)
 	}
 
 	return 0
 }
 
-func (r *Rasterizer) ReadVecTest(addr uint32) uint8 {
-	d := &r.GeoEngine.VecTestData
+func (g *Gpu) ReadVecTest(addr uint32) uint8 {
+	d := &g.GeoEngine.VecTestData
 
 	switch addr {
 	case 0x630:
@@ -110,8 +113,8 @@ func (r *Rasterizer) ReadVecTest(addr uint32) uint8 {
 	}
 }
 
-func (r *Rasterizer) ReadVecMtx(addr uint32) uint8 {
-	mtx := &r.GeoEngine.Stacks[2].Curr
+func (g *Gpu) ReadVecMtx(addr uint32) uint8 {
+	mtx := &g.GeoEngine.Stacks[2].Curr
 
 	switch addr &^ 3 {
 	case 0x680:
@@ -137,36 +140,49 @@ func (r *Rasterizer) ReadVecMtx(addr uint32) uint8 {
 	panic(fmt.Sprintf("VEC MTX READ FROM NON VEC MTX ADDR %08X", addr))
 }
 
-func (r *Rasterizer) Write(addr uint32, v uint8) {
+func (g *Gpu) Write(addr uint32, v uint8) {
 	switch {
+	case addr >= 0x330 && addr < 0x340:
+
+		e := &g.Edge
+
+		addr -= 0x330
+
+		i := addr / 2
+
+		e.Color[i] = Convert15BitByte(e.Color[i], v, uint8(addr&1))
+
+		if hi := addr&1 != 0; hi {
+			e.V[i] = (e.V[i] & 0x00FF) | (uint16(v) << 8)
+		} else {
+			e.V[i] = (e.V[i] & 0xFF00) | uint16(v)
+		}
+
+		return
 	case addr >= 0x350 && addr < 0x358:
-		r.RearPlane.Write(addr, v)
+		g.RearPlane.Write(addr, v)
+		return
+	case addr >= 0x358 && addr < 0x380:
+		g.WriteFog(addr, v)
 		return
 	case addr >= 0x380 && addr < 0x3C0:
-		t := &r.GeoEngine.ToonTbl
+		t := &g.GeoEngine.ToonTbl
 		addr -= 0x380
 		idx := addr / 2
 		t[idx] = Convert15BitByte(t[idx], v, uint8(addr&1))
-
-	case addr >= 0x358 && addr < 0x380:
-		r.WriteFog(addr, v)
-		return
-	case addr >= 0x330 && addr < 0x340:
-		r.Edge.Write(addr, v)
-		return
 	}
 
 	switch addr {
 	case 0x60:
-		r.GeoEngine.Disp3dCnt.Write(v, 0)
+		g.GeoEngine.Disp3dCnt.Write(v, 0)
 	case 0x61:
 
-		prevRear := r.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled
+		prevRear := g.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled
 
-		r.GeoEngine.Disp3dCnt.Write(v, 1)
+		g.GeoEngine.Disp3dCnt.Write(v, 1)
 
-		if r.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled && !prevRear {
-			r.RearPlane.Cache()
+		if g.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled && !prevRear {
+			g.RearPlane.Cache()
 		}
 
 	case 0x62, 0x63:
@@ -174,23 +190,23 @@ func (r *Rasterizer) Write(addr uint32, v uint8) {
 
 	case 0x602:
 		if errAck := v&0x80 != 0; errAck {
-			r.GeoEngine.StackOverflow = false
+			g.GeoEngine.StackOverflow = false
 		}
 	case 0x603:
-		r.GeoEngine.FifoIrq = v >> 6
+		g.GeoEngine.FifoIrq = v >> 6
 
 	case 0x610:
-		r.Disp1Dot.param = (r.Disp1Dot.param & 0xFF00) | uint16(v)
-		r.Disp1Dot.V = float64(r.Disp1Dot.param) / 8
+		g.Disp1Dot.param = (g.Disp1Dot.param & 0xFF00) | uint16(v)
+		g.Disp1Dot.V = float64(g.Disp1Dot.param) / 8
 
 	case 0x611:
-		r.Disp1Dot.param = (r.Disp1Dot.param & 0xFF) | (uint16(v&0x7F) << 8)
-		r.Disp1Dot.V = float64(r.Disp1Dot.param) / 8
+		g.Disp1Dot.param = (g.Disp1Dot.param & 0xFF) | (uint16(v&0x7F) << 8)
+		g.Disp1Dot.V = float64(g.Disp1Dot.param) / 8
 	}
 }
 
-func (r *Rasterizer) WriteFog(addr uint32, v uint8) {
-	f := &r.GeoEngine.Fog
+func (g *Gpu) WriteFog(addr uint32, v uint8) {
+	f := &g.GeoEngine.Fog
 
 	if addr >= 0x360 && addr < 0x380 {
 		f.Density[addr-0x360] = v & 0x7F
@@ -216,8 +232,8 @@ func (r *Rasterizer) WriteFog(addr uint32, v uint8) {
 	}
 }
 
-func (r *Rasterizer) ReadFog(addr uint32) uint8 {
-	f := &r.GeoEngine.Fog
+func (g *Gpu) ReadFog(addr uint32) uint8 {
+	f := &g.GeoEngine.Fog
 
 	if addr >= 0x360 && addr < 0x380 {
 		return f.Density[addr-0x360]

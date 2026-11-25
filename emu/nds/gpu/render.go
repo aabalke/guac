@@ -5,52 +5,52 @@ import (
 	"math"
 	"sort"
 
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
+	"github.com/aabalke/guac/emu/nds/gpu/rast"
 )
 
 const (
 	WIDTH  = 256
 	HEIGHT = 192
+
+	DEF_REAR_POLY_ID = 0xFF
 )
 
 type Render struct {
-	Rasterizer *Rasterizer
-	Palettes   []uint32
-	Alphas     []uint32
-	Context    *gl.Context
-	Buffers    *Buffers
-	RearPlane  *RearPlane
+	Gpu       *Gpu
+	Palettes  []uint32
+	Alphas    []uint32
+	Context   *rast.Context
+	Buffers   *Buffers
+	RearPlane *RearPlane
 }
 
-func NewRender(rast *Rasterizer, buffers *Buffers, rp *RearPlane) *Render {
+func NewRender(g *Gpu, buffers *Buffers, rp *RearPlane) *Render {
 	r := &Render{
-		Rasterizer: rast,
-		Buffers:    buffers,
-		Context:    gl.NewContext(WIDTH, HEIGHT),
-		RearPlane:  rp,
-		Palettes:   make([]uint32, WIDTH*HEIGHT),
-		Alphas:     make([]uint32, WIDTH*HEIGHT),
+		Gpu:       g,
+		Buffers:   buffers,
+		Context:   rast.NewContext(WIDTH, HEIGHT),
+		RearPlane: rp,
+		Palettes:  make([]uint32, WIDTH*HEIGHT),
+		Alphas:    make([]uint32, WIDTH*HEIGHT),
 	}
-
-	r.Context.Shader = gl.NewShader()
 
 	return r
 }
 
 func (r *Render) ResetRasterizer() {
-	r.Context.AlphaBlending = r.Rasterizer.GeoEngine.Disp3dCnt.AlphaBlending
-	r.Context.EdgeEnabled = r.Rasterizer.GeoEngine.Disp3dCnt.EdgeMarking
-	r.Context.ClearColor = gl.Transparent
+	r.Context.AlphaBlending = r.Gpu.GeoEngine.Disp3dCnt.AlphaBlending
+	r.Context.EdgeEnabled = r.Gpu.GeoEngine.Disp3dCnt.EdgeMarking
+	r.Context.ClearColor = rast.Transparent
 
 	if !r.RearPlane.Enabled {
-		r.Context.EdgeClearId = 0xFF
-		r.Context.ClearDepth = uint32(gl.MAX_DEPTH)
+		r.Context.EdgeClearId = DEF_REAR_POLY_ID
+		r.Context.ClearDepth = uint32(rast.MAX_DEPTH)
 
 		r.Context.ClearBuffers(
-			gl.Transparent,
-			gl.MAX_DEPTH,
+			rast.Transparent,
+			rast.MAX_DEPTH,
 			false,
-			0xFF,
+			DEF_REAR_POLY_ID,
 			false,
 		)
 		return
@@ -58,11 +58,11 @@ func (r *Render) ResetRasterizer() {
 
 	r.Context.EdgeClearId = r.RearPlane.Id
 
-	if bitmap := r.Rasterizer.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled; bitmap {
+	if bitmap := r.Gpu.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled; bitmap {
 		r.Context.ClearDepth = r.RearPlane.ClearDepth
 		r.Context.ClearBuffers(
-			gl.Transparent,
-			gl.MAX_DEPTH,
+			rast.Transparent,
+			rast.MAX_DEPTH,
 			false,
 			r.RearPlane.Id,
 			false,
@@ -83,28 +83,13 @@ func (r *Render) ResetRasterizer() {
 }
 
 func (r *Render) ClearBitmapPlane() {
-	const (
-		WIDTH = 256
-	)
-
-	dc := r.Context
-	rp := &r.Rasterizer.RearPlane
-
 	// could dma copy to buffers if zero offset
-
-	for y := range dc.Height {
-		for x := range dc.Width {
-
-			xIdx := x //+ int(rp.OffsetX)) & 255
-			yIdx := y //+ int(rp.OffsetY)) & 255
-
-			i := xIdx + yIdx*WIDTH
-
-			c := rp.Color[i]
-			d := float32(rp.Depth[i])
-			f := rp.Fog[i]
-			dc.ClearBuffersPixel(x, y, c, d, f)
-		}
+	rp := &r.Gpu.RearPlane
+	for i := range r.Context.Height * r.Context.Width {
+		c := rp.Color[i]
+		d := float32(rp.Depth[i])
+		f := rp.Fog[i]
+		r.Context.ClearBuffersPixel(i, c, d, f)
 	}
 }
 
@@ -179,60 +164,88 @@ func (r *Render) UpdateRender() {
 		r.RenderPolygon(&polys[i])
 	}
 
-	if r.Rasterizer.GeoEngine.Disp3dCnt.EdgeMarking {
+	if r.Gpu.GeoEngine.Disp3dCnt.EdgeMarking {
 		r.ApplyEdge(buf.DepthBufferW)
 	}
 
-	if r.Rasterizer.GeoEngine.Fog.Enabled {
+	if r.Gpu.GeoEngine.Fog.Enabled {
 		r.ApplyFog(buf.DepthBufferW)
 	}
 
-	r.ImageToPixels(*r.Context.Image())
+	r.ImageToPixels(r.Context.ColorBuffer)
 }
 
 func (r *Render) ApplyFog(depthW bool) {
-	fog := &r.Rasterizer.GeoEngine.Fog
+	fog := &r.Gpu.GeoEngine.Fog
 
-	for y := range r.Context.Height {
-		for x := range r.Context.Width {
+	for i := range r.Context.Height * r.Context.Width {
 
-			i := x + y*r.Context.Width
-
-			if !r.Context.FogEnabledBuffer[i] {
-				continue
-			}
-
-			c := (*r.Context.Image())[x+y*WIDTH]
-
-			var depth float32
-
-			// depth is z normalized range 0...1, w is 4096 (W far, W near is 0)
-			if depthW {
-				depth = r.Context.DepthBufferW[i] * 8
-			} else {
-				depth = r.Context.DepthBuffer[i] * 0x7FFF
-			}
-
-			depth = max(0, min(depth, 0x7FFF))
-
-			r.Context.SetColor(x, y, fog.ApplyFog(c, float64(depth)))
-
+		if !r.Context.FogEnabledBuffer[i] {
+			continue
 		}
+
+		var depth float32
+
+		// depth is z normalized range 0...1, w is 4096 (W far, W near is 0)
+		if depthW {
+			depth = r.Context.DepthBufferW[i] * 8
+		} else {
+			depth = r.Context.DepthBuffer[i] * 0x7FFF
+		}
+
+		depth = max(0, min(depth, 0x7FFF))
+
+		r.Context.ColorBuffer[i] = fog.ApplyFog(r.Context.ColorBuffer[i], float64(depth))
 	}
 }
 
 func (r *Render) ApplyEdge(depthW bool) {
-	for y := range r.Context.Height {
-		for x := range r.Context.Width {
-			id, ok := r.Context.EdgeId(x, y, depthW)
-			if !ok {
-				//r.Context.SetColor(x, y, color.White)
-				continue
-			}
+	depths := &r.Context.DepthBuffer
+	if depthW {
+		depths = &r.Context.DepthBufferW
+	}
 
-			i := id / 8
-			c := r.Rasterizer.Edge.Color[i]
-			r.Context.SetColor(x, y, c)
+Outer:
+	for i := range r.Context.Height * r.Context.Width {
+
+		if !r.Context.EdgeBuffer[i] {
+			continue
+		}
+
+		id := r.Context.PolyIdBuffer[i]
+		neighbors := [4]int{
+			i - 1,
+			i + 1,
+			i - r.Context.Width,
+			i + r.Context.Width,
+		}
+
+		for j, n := range neighbors {
+			if screenOut := (n < 0 ||
+				n >= len(r.Context.PolyIdBuffer) ||
+				(j == 0 && n%r.Context.Width == r.Context.Width-1) ||
+				(j == 1 && n%r.Context.Width == 0)); screenOut {
+
+				if nid := r.Context.EdgeClearId; nid == id {
+					continue
+				}
+
+				if (*depths)[i] < float32(r.Context.ClearDepth)/rast.MAX_DEPTH {
+					r.Context.ColorBuffer[i] = r.Gpu.Edge.Color[id/8]
+					continue Outer
+				}
+
+			} else {
+
+				if nid := r.Context.PolyIdBuffer[n]; nid == id {
+					continue
+				}
+
+				if (*depths)[i] < (*depths)[n] {
+					r.Context.ColorBuffer[i] = r.Gpu.Edge.Color[id/8]
+					continue Outer
+				}
+			}
 		}
 	}
 }
@@ -262,7 +275,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 		}
 
 		for i := 0; i < len(p.Vertices); i += 3 {
-			r.Context.Shader.SetTexture(p.Vertices[i].NdsTexture)
+			r.Context.Texture = p.Vertices[i].NdsTexture
 			if p.Vertices[i].NdsTexture != nil {
 				tW := p.Vertices[i].NdsTexture.Width
 				tH := p.Vertices[i].NdsTexture.Height
@@ -272,7 +285,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 				p.Vertices[i+0].CalcTextureVector(tW, tH)
 			}
 
-			tri := gl.NewTriangle(
+			tri := rast.NewTriangle(
 				*p.Vertices[i+2],
 				*p.Vertices[i+1],
 				*p.Vertices[i+0],
@@ -289,7 +302,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 		for i := 0; i < len(p.Vertices); i += 4 {
 
-			r.Context.Shader.SetTexture(p.Vertices[i].NdsTexture)
+			r.Context.Texture = p.Vertices[i].NdsTexture
 			if p.Vertices[i].NdsTexture != nil {
 				tW := p.Vertices[i].NdsTexture.Width
 				tH := p.Vertices[i].NdsTexture.Height
@@ -300,7 +313,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 				p.Vertices[i+0].CalcTextureVector(tW, tH)
 			}
 
-			quad := gl.NewQuad(
+			quad := rast.NewQuad(
 				*p.Vertices[i+3],
 				*p.Vertices[i+2],
 				*p.Vertices[i+1],
@@ -314,7 +327,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 		for i := 2; i < len(p.Vertices); i++ {
 
-			r.Context.Shader.SetTexture(p.Vertices[i].NdsTexture)
+			r.Context.Texture = p.Vertices[i].NdsTexture
 			if p.Vertices[i].NdsTexture != nil {
 				tW := p.Vertices[i].NdsTexture.Width
 				tH := p.Vertices[i].NdsTexture.Height
@@ -325,7 +338,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 			}
 
 			if clockwise := i&1 == 1; clockwise {
-				tri := gl.NewTriangle(
+				tri := rast.NewTriangle(
 					*p.Vertices[i-2],
 					*p.Vertices[i-1],
 					*p.Vertices[i-0],
@@ -335,7 +348,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 				continue
 			}
 
-			tri := gl.NewTriangle(
+			tri := rast.NewTriangle(
 				*p.Vertices[i-0],
 				*p.Vertices[i-1],
 				*p.Vertices[i-2],
@@ -348,7 +361,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 		for i := 2; i+1 < len(p.Vertices); i += 2 {
 
-			r.Context.Shader.SetTexture(p.Vertices[i].NdsTexture)
+			r.Context.Texture = p.Vertices[i].NdsTexture
 			if p.Vertices[i].NdsTexture != nil {
 				tW := p.Vertices[i].NdsTexture.Width
 				tH := p.Vertices[i].NdsTexture.Height
@@ -359,7 +372,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 				p.Vertices[i+0].CalcTextureVector(tW, tH)
 			}
 
-			quad := gl.NewQuad(
+			quad := rast.NewQuad(
 				*p.Vertices[i+0],
 				*p.Vertices[i+1],
 				*p.Vertices[i-1],
@@ -371,16 +384,14 @@ func (r *Render) RenderPolygon(p *Polygon) {
 	}
 }
 
-func (r *Render) ImageToPixels(img []gl.Color) {
-	for y := range HEIGHT {
-		for x := range WIDTH {
-			i := x + y*WIDTH
-			c := img[i]
-			r5 := uint32(min(0x1F, max(0, c.R*0x1F)))
-			g5 := uint32(min(0x1F, max(0, c.G*0x1F)))
-			b5 := uint32(min(0x1F, max(0, c.B*0x1F)))
-			r.Palettes[i] = r5 | g5<<5 | b5<<10
-			r.Alphas[i] = uint32(min(0x1F, max(0, c.A*0x1F)))
-		}
+func (r *Render) ImageToPixels(img []rast.Color) {
+	for i := range HEIGHT * WIDTH {
+		c := img[i]
+		r5 := uint32(min(0x1F, max(0, c.R*0x1F)))
+		g5 := uint32(min(0x1F, max(0, c.G*0x1F))) << 5
+		b5 := uint32(min(0x1F, max(0, c.B*0x1F))) << 10
+		a5 := uint32(min(0x1F, max(0, c.A*0x1F)))
+		r.Palettes[i] = r5 | g5 | b5
+		r.Alphas[i] = a5
 	}
 }

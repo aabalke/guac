@@ -1,8 +1,6 @@
 package gpu
 
-import (
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
-)
+import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
 const (
 	PRIM_SEP_TRI = iota
@@ -11,11 +9,11 @@ const (
 	PRIM_QUAD_STRIP
 )
 
-var renderMethod = [...]gl.Cull{
+var renderMethod = [...]rast.Cull{
 	0,
-	gl.CullFront,
-	gl.CullBack,
-	gl.CullNone,
+	rast.CullFront,
+	rast.CullBack,
+	rast.CullNone,
 }
 
 type Polygon struct {
@@ -30,9 +28,9 @@ type Polygon struct {
 	Alpha                  float32
 	AlphaV                 uint32
 	Id                     uint32
-	Cull                   gl.Cull
+	Cull                   rast.Cull
 	PrimitiveType          uint8
-	Vertices               []*gl.Vertex
+	Vertices               []*rast.Vertex
 	Texture                Texture
 }
 
@@ -42,7 +40,7 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 
 	if t.TransformationMode == 3 {
 
-		vtx := gl.VectorW{
+		vtx := rast.VectorW{
 			X: x,
 			Y: y,
 			Z: z,
@@ -53,19 +51,19 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 		t.T = t.Tv + vtx.Dot3(mtx.Col(1))
 	}
 
-	pos := gl.VectorW{X: x, Y: y, Z: z, W: 1.0}
+	pos := rast.VectorW{X: x, Y: y, Z: z, W: 1.0}
 
 	buf := g.Buffers.bufGeo
 
 	v := &buf.Verts[buf.VertCnt]
-	*v = gl.Vertex{
+	*v = rast.Vertex{
 		Position:      pos,
-		Color:         gl.Color{R: g.Color.R, G: g.Color.G, B: g.Color.B, A: 1},
+		Color:         rast.Color{R: g.Color.R, G: g.Color.G, B: g.Color.B, A: 1},
 		S:             t.S,
 		T:             t.T,
 		Output:        g.ClipMatrix.MulVectorW(pos),
 		WorldPosition: g.WorldMatrix.MulVectorW(pos),
-		NdsTexture: &gl.Texture{
+		NdsTexture: &rast.Texture{
 			Mode:        g.ActivePoly.Mode,
 			ToonTbl:     &g.ToonTbl,
 			IsHighlight: g.Disp3dCnt.HighlightShading,

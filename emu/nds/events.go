@@ -69,8 +69,8 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.dma7.Raise(dma.DMA_MODE_VBL, late)
 		nds.dma9.Raise(dma.DMA_MODE_VBL, late)
 
-		if nds.ppu.Rasterizer.Buffers.SwapSet {
-			nds.ppu.Rasterizer.Buffers.Swap()
+		if nds.ppu.Gpu.Buffers.SwapSet {
+			nds.ppu.Gpu.Buffers.Swap()
 		}
 
 		if !config.Conf.General.Headless {
@@ -100,7 +100,7 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 			//	&nds.ppu.Vram.TextureSlots,
 			//	&nds.ppu.Vram.TexPalSlots,
 			//)
-			nds.ppu.Rasterizer.Render.UpdateRender()
+			nds.ppu.Gpu.Render.UpdateRender()
 		}
 
 	case NUM_SCANLINES - 1:
@@ -117,8 +117,8 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.ppu.EngineB.Backgrounds[2].BgAffineReset()
 		nds.ppu.EngineB.Backgrounds[3].BgAffineReset()
 
-		if nds.ppu.Rasterizer.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled {
-			nds.ppu.Rasterizer.RearPlane.Cache()
+		if nds.ppu.Gpu.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled {
+			nds.ppu.Gpu.RearPlane.Cache()
 		}
 	}
 

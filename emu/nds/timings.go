@@ -153,7 +153,7 @@ func (nds *Nds) Tick9(cycles int64) {
 	// in 66mhz cycles
 	nds.arm9.Timestamp += cycles
 	debug.Vi64[0] = nds.arm9.Timestamp
-	nds.ppu.Rasterizer.GeoEngine.Step()
+	nds.ppu.Gpu.GeoEngine.Step()
 
 	for nds.arm7.Timestamp < nds.arm9.Timestamp>>1 {
 		if nds.arm7.Halted {

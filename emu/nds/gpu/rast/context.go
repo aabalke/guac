@@ -1,13 +1,7 @@
-package gl
+package rast
 
 import (
-	"fmt"
 	"math"
-	//"github.com/aabalke/guac/emu/nds/utils"
-)
-
-var (
-	_ = fmt.Sprintf("")
 )
 
 const (
@@ -16,7 +10,7 @@ const (
 
 	// higher number is less precise, important for proper ordering with overlapping polys
 	// cooking mama requires ~ 0.01
-	//DEPTH_PRECISION = 0.01
+	// DEPTH_PRECISION = 0.01
 	// does not work, need to find out why
 )
 
@@ -37,15 +31,6 @@ const (
 	CullBack
 )
 
-type ShadowMode int
-
-const (
-	_ ShadowMode = iota
-	ShadowBack
-	ShadowFront
-	ShadowRender
-)
-
 type Context struct {
 	Width            int
 	Height           int
@@ -57,7 +42,6 @@ type Context struct {
 	PolyIdBuffer     []uint32
 
 	ClearColor    Color
-	Shader        *Shader
 	AlphaBlending bool
 	FrontFace     Face
 	Cull          Cull
@@ -77,88 +61,29 @@ type Context struct {
 	DepthEqual bool // draw pixels with depth less vs less or equal
 
 	StencilBuffer []bool
+
+	Texture *Texture
 }
 
 func NewContext(width, height int) *Context {
-	dc := &Context{}
-	dc.Width = width
-	dc.Height = height
-	dc.ColorBuffer = make([]Color, width*height)
-	dc.DepthBuffer = make([]float32, width*height)
-	dc.DepthBufferW = make([]float32, width*height)
-	dc.StencilBuffer = make([]bool, width*height)
-	dc.FogEnabledBuffer = make([]bool, width*height)
-	dc.EdgeBuffer = make([]bool, width*height)
-	dc.PolyIdBuffer = make([]uint32, width*height)
-	dc.ClearColor = Transparent
-	dc.FrontFace = FaceCW
-	dc.Cull = CullNone
-	dc.screenMatrix = Screen(width, height)
-	return dc
-}
-
-func (dc *Context) Image() *[]Color {
-	return &dc.ColorBuffer
-}
-
-func (dc *Context) SetColor(x, y int, color Color) {
-	dc.ColorBuffer[x+y*dc.Width] = color
-}
-
-func (dc *Context) EdgeId(x, y int, depthW bool) (uint32, bool) {
-
-	i := x + y*dc.Width
-	if !dc.EdgeBuffer[i] {
-		return 0, false
+	return &Context{
+		Width:            width,
+		Height:           height,
+		ColorBuffer:      make([]Color, width*height),
+		DepthBuffer:      make([]float32, width*height),
+		DepthBufferW:     make([]float32, width*height),
+		StencilBuffer:    make([]bool, width*height),
+		FogEnabledBuffer: make([]bool, width*height),
+		EdgeBuffer:       make([]bool, width*height),
+		PolyIdBuffer:     make([]uint32, width*height),
+		ClearColor:       Transparent,
+		FrontFace:        FaceCW,
+		Cull:             CullNone,
+		screenMatrix:     Screen(width, height),
 	}
-
-	depths := &dc.DepthBuffer
-	if depthW {
-		depths = &dc.DepthBufferW
-	}
-
-	depth := (*depths)[i]
-	id := dc.PolyIdBuffer[i]
-
-	neighbors := [4]int{
-		i - 1,
-		i + 1,
-		i - dc.Width,
-		i + dc.Width,
-	}
-
-	for j, n := range neighbors {
-
-		if screenOut := (n < 0 ||
-			n >= len(dc.PolyIdBuffer) ||
-			(j == 0 && n%dc.Width == dc.Width-1) ||
-			(j == 1 && n%dc.Width == 0)); screenOut {
-
-			if nid := dc.EdgeClearId; nid == id {
-				continue
-			}
-
-			if depth < float32(dc.ClearDepth)/MAX_DEPTH {
-				return id, true
-			}
-
-		} else {
-
-			if nid := dc.PolyIdBuffer[n]; nid == id {
-				continue
-			}
-
-			if depth < (*depths)[n] {
-				return id, true
-			}
-		}
-	}
-
-	return 0, false
 }
 
 func (dc *Context) ClearBuffers(c Color, depth float32, edge bool, polyId uint32, fog bool) {
-
 	for i := range dc.ColorBuffer {
 		dc.ColorBuffer[i] = c
 		dc.DepthBuffer[i] = depth
@@ -169,10 +94,7 @@ func (dc *Context) ClearBuffers(c Color, depth float32, edge bool, polyId uint32
 	}
 }
 
-func (dc *Context) ClearBuffersPixel(x, y int, color Color, depth float32, fog bool) {
-
-	i := x + y*dc.Width
-
+func (dc *Context) ClearBuffersPixel(i int, color Color, depth float32, fog bool) {
 	dc.ColorBuffer[i] = color
 	// depth is z normalized range 0...1, w is 4096 (W far, W near is 0)
 	dc.DepthBuffer[i] = depth / 0xFF_FFFF
@@ -188,7 +110,6 @@ func edge(a, b, c Vector) float32 {
 var vert Vertex
 
 func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
-
 	// integer bounding box
 	minValue := s0.Min(s1.Min(s2)).Floor()
 	maxValue := s0.Max(s1.Max(s2)).Ceil()
@@ -311,7 +232,10 @@ func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
 			}
 
 			vert.InterpolateVertexes(&v0, &v1, &v2, &b)
-			dc.Shader.Fragment(&vert)
+
+			if dc.Texture != nil {
+				dc.Texture.BlendTexture(&vert)
+			}
 
 			if vert.Color == Discard {
 				continue
@@ -324,7 +248,6 @@ func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
 				if edge := (b0 < edgeThickness0 ||
 					b1 < edgeThickness1 ||
 					b2 < edgeThickness2); edge {
-
 					dc.EdgeBuffer[i] = dc.EdgeEnabled
 
 					// Wireframe
@@ -364,8 +287,8 @@ func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
 		w02 += b01
 	}
 }
-func (dc *Context) drawClippedTriangle(v0, v1, v2 Vertex) {
 
+func (dc *Context) drawClippedTriangle(v0, v1, v2 Vertex) {
 	// Normalized coordinates
 	ndc0 := v0.Output.DivScalar(v0.Output.W).Vector()
 	ndc1 := v1.Output.DivScalar(v1.Output.W).Vector()

@@ -1,31 +1,4 @@
-package gl
-
-// old clipping assumed 3d planes, not 4d float method
-
-//var clipPlanes = []clipPlane{
-//	{VectorW{1, 0, 0, 1}, VectorW{-1, 0, 0, 1}},
-//	{VectorW{-1, 0, 0, 1}, VectorW{1, 0, 0, 1}},
-//	{VectorW{0, 1, 0, 1}, VectorW{0, -1, 0, 1}},
-//	{VectorW{0, -1, 0, 1}, VectorW{0, 1, 0, 1}},
-//	{VectorW{0, 0, 1, 1}, VectorW{0, 0, -1, 1}},
-//	{VectorW{0, 0, -1, 1}, VectorW{0, 0, 1, 1}},
-//}
-
-//type clipPlane struct {
-//	P, N VectorW
-//}
-//
-//func (p clipPlane) pointInFront(v VectorW) bool {
-//	return v.Sub(p.P).Dot(p.N) > 0
-//}
-//
-//func (p clipPlane) intersectSegment(v0, v1 VectorW) VectorW {
-//	u := v1.Sub(v0)
-//	w := v0.Sub(p.P)
-//	d := p.N.Dot(u)
-//	n := -p.N.Dot(w)
-//	return v0.Add(u.MulScalar(n / d))
-//}
+package rast
 
 var clipPlanes = []clipPlane{
 	{1, 0, 0, 1},  // x + w >= 0
@@ -76,9 +49,6 @@ func sutherlandHodgman(points []VectorW, planes []clipPlane) []VectorW {
 	}
 	return output
 }
-
-// removes allocation overhead
-//var v1, v2, v3 Vertex
 
 func ClipTriangle(t *Triangle) []*Triangle {
 	w1 := t.V1.Output

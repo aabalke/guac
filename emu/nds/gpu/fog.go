@@ -1,27 +1,26 @@
-package gl
+package gpu
 
 import (
 	"math"
+
+	"github.com/aabalke/guac/emu/nds/gpu/rast"
 )
 
 type Fog struct {
-	Enabled bool
+	Density   [32]uint8
+	Boundary  [32]float64
+	Color     rast.Color
+	Offset    uint16
+	Step      uint16
+	Enabled   bool
+	AlphaOnly bool
 
 	// gets set for each polygon when rendering
 	PolygonFogEnabled bool
 	DepthBufferW      bool
-
-	AlphaOnly bool
-
-	Offset   uint16
-	Step     uint16
-	Color    Color
-	Density  [32]uint8
-	Boundary [32]float32
 }
 
-func (f *Fog) ApplyFog(c Color, depth float64) Color {
-
+func (f *Fog) ApplyFog(c rast.Color, depth float64) rast.Color {
 	region := 0
 	for region < 32 && depth > float64(f.Boundary[region]) {
 		region++
@@ -33,15 +32,15 @@ func (f *Fog) ApplyFog(c Color, depth float64) Color {
 		b0 = 0
 	} else {
 		d0 = float64(f.Density[region-1])
-		b0 = float64(f.Boundary[region-1])
+		b0 = f.Boundary[region-1]
 	}
 
 	if region < 31 {
 		d1 = float64(f.Density[region])
-		b1 = float64(f.Boundary[region])
+		b1 = f.Boundary[region]
 	} else {
 		d1 = float64(f.Density[31])
-		b1 = float64(f.Boundary[31])
+		b1 = f.Boundary[31]
 	}
 
 	diff := (depth - b0) / (b1 - b0)
@@ -82,6 +81,6 @@ func (f *Fog) ApplyFog(c Color, depth float64) Color {
 
 func (f *Fog) UpdateBoundaries() {
 	for i := range len(f.Boundary) {
-		f.Boundary[i] = float32(f.Offset) + float32(f.Step)*float32(i+1)
+		f.Boundary[i] = float64(f.Offset) + float64(f.Step)*float64(i+1)
 	}
 }

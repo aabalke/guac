@@ -11,12 +11,12 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
+	"github.com/aabalke/guac/emu/nds/gpu/rast"
 )
 
 type Export struct {
 	Directory   string
-	Rasterizer  *Rasterizer
+	Gpu         *Gpu
 	ShadowPolys bool
 
 	obj string
@@ -29,18 +29,18 @@ type Export struct {
 	usedTextures map[uintptr]int
 }
 
-func NewExport(dir string, shadowPolys bool, rast *Rasterizer) *Export {
+func NewExport(dir string, shadowPolys bool, gpu *Gpu) *Export {
 	return &Export{
 		Directory:   dir,
 		ShadowPolys: shadowPolys,
-		Rasterizer:  rast,
+		Gpu:         gpu,
 	}
 }
 
 func (e *Export) Export() {
 	fmt.Printf("Preparing Scene\n")
 
-	polys := e.Rasterizer.Buffers.bufRen.Polys
+	polys := e.Gpu.Buffers.bufRen.Polys
 
 	e.ExportObj(polys[:])
 
@@ -149,7 +149,7 @@ func (e *Export) exportPoly(p *Polygon) {
 	}
 }
 
-func (e *Export) exportVertex(vertex gl.Vertex, w, h float32) {
+func (e *Export) exportVertex(vertex rast.Vertex, w, h float32) {
 	e.obj += "v "
 	e.obj += fmt.Sprintf("%f ", vertex.WorldPosition.X)
 	e.obj += fmt.Sprintf("%f ", vertex.WorldPosition.Y)
@@ -169,7 +169,7 @@ func (e *Export) exportVertex(vertex gl.Vertex, w, h float32) {
 	e.obj += "\n"
 }
 
-func (e *Export) exportTexture(vertex gl.Vertex) {
+func (e *Export) exportTexture(vertex rast.Vertex) {
 	texture := vertex.NdsTexture
 
 	if texture == nil {
@@ -239,7 +239,7 @@ func floatToUint8(v float32) uint8 {
 	return uint8(math.Round(float64(v * 255)))
 }
 
-func SavePNG(filename string, width, height int, pixels *[]gl.Color) error {
+func SavePNG(filename string, width, height int, pixels *[]rast.Color) error {
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 
 	for y := range height {

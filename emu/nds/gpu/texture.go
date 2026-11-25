@@ -1,8 +1,6 @@
 package gpu
 
-import (
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
-)
+import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
 const (
 	TEX_FMT_NONE = iota
@@ -15,7 +13,7 @@ const (
 	TEX_FMT_DIRECT
 )
 
-type TextureCache map[key]*[]gl.Color
+type TextureCache map[key]*[]rast.Color
 
 type key struct{ base, offset uint32 }
 
@@ -23,7 +21,7 @@ func (t *TextureCache) Reset() {
 	clear(*t)
 }
 
-func (t *TextureCache) Add(vram *Vram, tex *Texture, key key) *[]gl.Color {
+func (t *TextureCache) Add(vram *Vram, tex *Texture, key key) *[]rast.Color {
 	switch tex.Format {
 	case TEX_FMT_4_PAL:
 		return t.getPaletted(vram, tex, 2, 2)
@@ -44,7 +42,7 @@ func (t *TextureCache) Add(vram *Vram, tex *Texture, key key) *[]gl.Color {
 	}
 }
 
-func (t *TextureCache) Get(vram *Vram, tex *Texture) *[]gl.Color {
+func (t *TextureCache) Get(vram *Vram, tex *Texture) *[]rast.Color {
 	key := key{tex.PaletteBaseAddr, tex.VramOffset}
 	if v, ok := (*t)[key]; ok {
 		return v
@@ -53,29 +51,26 @@ func (t *TextureCache) Get(vram *Vram, tex *Texture) *[]gl.Color {
 	return (*t)[key]
 }
 
-func (t *TextureCache) getDirect(vram *Vram, tex *Texture) *[]gl.Color {
-	out := make([]gl.Color, tex.SizeS*tex.SizeT)
+func (t *TextureCache) getDirect(vram *Vram, tex *Texture) *[]rast.Color {
+	out := make([]rast.Color, tex.SizeS*tex.SizeT)
 
-	for y := range tex.SizeT {
-		for x := range tex.SizeS {
-			i := x + (y * tex.SizeS)
-			addr := tex.VramOffset + (i * 2)
-			data := vram.ReadTexture16(addr)
+	for i := range tex.SizeS * tex.SizeT {
+		addr := tex.VramOffset + (i * 2)
+		data := vram.ReadTexture16(addr)
 
-			if transparent := data&0x8000 == 0; transparent {
-				out[i] = gl.Transparent
-				continue
-			}
-
-			out[i] = Write15BitColor(uint32(data))
+		if transparent := data&0x8000 == 0; transparent {
+			out[i] = rast.Transparent
+			continue
 		}
+
+		out[i] = Write15BitColor(uint32(data))
 	}
 
 	return &out
 }
 
-func (t *TextureCache) getPaletted(vram *Vram, tex *Texture, bitsPerTexel, bitsPerTexelShift uint32) *[]gl.Color {
-	out := make([]gl.Color, tex.SizeS*tex.SizeT)
+func (t *TextureCache) getPaletted(vram *Vram, tex *Texture, bitsPerTexel, bitsPerTexelShift uint32) *[]rast.Color {
+	out := make([]rast.Color, tex.SizeS*tex.SizeT)
 
 	palBase := tex.PaletteBaseAddr
 
@@ -91,7 +86,7 @@ func (t *TextureCache) getPaletted(vram *Vram, tex *Texture, bitsPerTexel, bitsP
 		palIdx = (palIdx >> ((i & ((8 / bitsPerTexel) - 1)) * bitsPerTexel)) & ((1 << bitsPerTexel) - 1)
 
 		if palIdx == 0 && tex.TransparentZero {
-			out[i] = gl.Transparent
+			out[i] = rast.Transparent
 			continue
 		}
 
@@ -103,8 +98,8 @@ func (t *TextureCache) getPaletted(vram *Vram, tex *Texture, bitsPerTexel, bitsP
 	return &out
 }
 
-func (t *TextureCache) getTranslucent(vram *Vram, tex *Texture, colorBits uint8) *[]gl.Color {
-	out := make([]gl.Color, tex.SizeS*tex.SizeT)
+func (t *TextureCache) getTranslucent(vram *Vram, tex *Texture, colorBits uint8) *[]rast.Color {
+	out := make([]rast.Color, tex.SizeS*tex.SizeT)
 
 	tex.PaletteBaseAddr *= 0x10
 
@@ -130,9 +125,9 @@ func (t *TextureCache) getTranslucent(vram *Vram, tex *Texture, colorBits uint8)
 }
 
 // rasky/ndsemu
-func (t *TextureCache) getCompressed(vram *Vram, tex *Texture) *[]gl.Color {
+func (t *TextureCache) getCompressed(vram *Vram, tex *Texture) *[]rast.Color {
 	off := tex.VramOffset
-	out := make([]gl.Color, tex.SizeS*tex.SizeT)
+	out := make([]rast.Color, tex.SizeS*tex.SizeT)
 
 	const SLOT_SIZE = 128 * 1024
 
@@ -188,7 +183,7 @@ func (t *TextureCache) getCompressed(vram *Vram, tex *Texture) *[]gl.Color {
 					tex := (pack >> uint(i*2)) & 3
 
 					if tex == 3 && mode <= 1 {
-						out[k] = gl.Transparent
+						out[k] = rast.Transparent
 						continue
 					}
 

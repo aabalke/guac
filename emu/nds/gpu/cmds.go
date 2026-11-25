@@ -3,7 +3,7 @@ package gpu
 import (
 	"math"
 
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
+	"github.com/aabalke/guac/emu/nds/gpu/rast"
 	"github.com/aabalke/guac/utils"
 )
 
@@ -155,9 +155,9 @@ func MTX_RESTORE(g *GeoEngine, params []uint32) {
 func MTX_IDENTITY(g *GeoEngine, _ []uint32) {
 	mode := g.Mode
 
-	g.Stacks[mode].Curr = gl.Identity()
+	g.Stacks[mode].Curr = rast.Identity()
 	if mode == 2 {
-		g.Stacks[1].Curr = gl.Identity()
+		g.Stacks[1].Curr = rast.Identity()
 	}
 	if mode != 3 {
 		g.UpdateClipMtx = true
@@ -166,8 +166,8 @@ func MTX_IDENTITY(g *GeoEngine, _ []uint32) {
 
 func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	m := gl.Matrix{}
-	arr := gl.AsArray(&m)
+	m := rast.Matrix{}
+	arr := rast.AsArray(&m)
 
 	for i := range 16 {
 		arr[i] = utils.ToFloat32(params[i], 32, 12)
@@ -185,8 +185,8 @@ func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
 
 func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	m := gl.Matrix{X33: 1}
-	arr := gl.AsArray(&m)
+	m := rast.Matrix{X33: 1}
+	arr := rast.AsArray(&m)
 
 	j := 0
 	for i := range 16 {
@@ -208,8 +208,8 @@ func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
 
 func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	m := gl.Matrix{}
-	arr := gl.AsArray(&m)
+	m := rast.Matrix{}
+	arr := rast.AsArray(&m)
 
 	for i := range 16 {
 		arr[i] = utils.ToFloat32(params[i], 32, 12)
@@ -227,8 +227,8 @@ func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
 
 func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	m := gl.Matrix{X33: 1}
-	arr := gl.AsArray(&m)
+	m := rast.Matrix{X33: 1}
+	arr := rast.AsArray(&m)
 
 	j := 0
 	for i := range 16 {
@@ -250,8 +250,8 @@ func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
 
 func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	m := gl.Matrix{X33: 1}
-	arr := gl.AsArray(&m)
+	m := rast.Matrix{X33: 1}
+	arr := rast.AsArray(&m)
 
 	j := 0
 	for i := range 12 {
@@ -273,7 +273,7 @@ func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
 
 func MTX_SCALE(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	v := gl.Vector{
+	v := rast.Vector{
 		X: utils.ToFloat32(params[0], 32, 12),
 		Y: utils.ToFloat32(params[1], 32, 12),
 		Z: utils.ToFloat32(params[2], 32, 12),
@@ -293,7 +293,7 @@ func MTX_SCALE(g *GeoEngine, params []uint32) {
 
 func MTX_TRANS(g *GeoEngine, params []uint32) {
 	mode := g.Mode
-	v := gl.Vector{
+	v := rast.Vector{
 		X: utils.ToFloat32(params[0], 32, 12),
 		Y: utils.ToFloat32(params[1], 32, 12),
 		Z: utils.ToFloat32(params[2], 32, 12),
@@ -322,7 +322,7 @@ func NORMAL(g *GeoEngine, params []uint32) {
 
 		// divide 16 fixes fixed point scaling (normal .9, mtx .12)
 
-		vtx := gl.VectorW{
+		vtx := rast.VectorW{
 			X: x / 16,
 			Y: y / 16,
 			Z: z / 16,
@@ -334,7 +334,7 @@ func NORMAL(g *GeoEngine, params []uint32) {
 	}
 
 	directionalMtx := g.Stacks[2].Curr
-	v := gl.Vector{
+	v := rast.Vector{
 		X: x,
 		Y: y,
 		Z: z,
@@ -391,7 +391,7 @@ func TEXCOORD(g *GeoEngine, params []uint32) {
 		return
 	}
 
-	textureVertex := gl.VectorW{
+	textureVertex := rast.VectorW{
 		X: tex.Sv,
 		Y: tex.Tv,
 		Z: 1.0 / 16,
@@ -486,7 +486,7 @@ func SPE_EMI(g *GeoEngine, params []uint32) {
 func LIGHT_VECTOR(g *GeoEngine, params []uint32) {
 	idx := params[0] >> 30
 	light := &g.LightData.Lights[idx]
-	light.Vector = g.Stacks[2].Curr.VecMul3x3(gl.Vector{
+	light.Vector = g.Stacks[2].Curr.VecMul3x3(rast.Vector{
 		X: utils.ToFloat32(params[0], 10, 9),
 		Y: utils.ToFloat32(params[0]>>10, 10, 9),
 		Z: utils.ToFloat32(params[0]>>20, 10, 9),
@@ -531,7 +531,7 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 			}
 
 		}
-		g.ActivePoly.Vertices = []*gl.Vertex{}
+		g.ActivePoly.Vertices = []*rast.Vertex{}
 	}
 
 	v := g.pendingPolyAttr
@@ -579,15 +579,15 @@ func BOX_TEST(g *GeoEngine, params []uint32) {
 		w     = x + utils.ToFloat32(params[1]>>16, 16, 12)
 		h     = y + utils.ToFloat32(params[2], 16, 12)
 		d     = z + utils.ToFloat32(params[2]>>16, 16, 12)
-		verts = []gl.VectorW{
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: x, Y: y, Z: z, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: x, Y: h, Z: z, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: w, Y: y, Z: z, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: w, Y: h, Z: z, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: x, Y: y, Z: d, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: x, Y: h, Z: d, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: w, Y: y, Z: d, W: 1}),
-			g.ClipMatrix.MulVectorW(gl.VectorW{X: w, Y: h, Z: d, W: 1}),
+		verts = []rast.VectorW{
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: x, Y: y, Z: z, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: x, Y: h, Z: z, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: w, Y: y, Z: z, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: w, Y: h, Z: z, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: x, Y: y, Z: d, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: x, Y: h, Z: d, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: w, Y: y, Z: d, W: 1}),
+			g.ClipMatrix.MulVectorW(rast.VectorW{X: w, Y: h, Z: d, W: 1}),
 		}
 	)
 
@@ -595,7 +595,7 @@ func BOX_TEST(g *GeoEngine, params []uint32) {
 }
 
 func POS_TEST(g *GeoEngine, params []uint32) {
-	vw := g.ClipMatrix.MulVectorW(gl.VectorW{
+	vw := g.ClipMatrix.MulVectorW(rast.VectorW{
 		X: utils.ToFloat32(params[0], 16, 12),
 		Y: utils.ToFloat32(params[0]>>16, 16, 12),
 		Z: utils.ToFloat32(params[1], 16, 12),
@@ -611,7 +611,7 @@ func POS_TEST(g *GeoEngine, params []uint32) {
 }
 
 func VEC_TEST(g *GeoEngine, params []uint32) {
-	v := g.Stacks[2].Curr.VecMul3x3(gl.Vector{
+	v := g.Stacks[2].Curr.VecMul3x3(rast.Vector{
 		X: utils.ToFloat32(params[0], 10, 9),
 		Y: utils.ToFloat32(params[0]>>10, 10, 9),
 		Z: utils.ToFloat32(params[0]>>20, 10, 9),

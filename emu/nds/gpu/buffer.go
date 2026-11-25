@@ -1,6 +1,6 @@
 package gpu
 
-import "github.com/aabalke/guac/emu/nds/gpu/gl"
+import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
 const (
 	MAX_VERT = 6144 //* 3
@@ -15,7 +15,7 @@ type Buffers struct {
 
 type Buffer struct {
 	Polys        [MAX_POLY]Polygon
-	Verts        [MAX_VERT]gl.Vertex
+	Verts        [MAX_VERT]rast.Vertex
 	PolyCnt      int
 	VertCnt      int
 	DepthBufferW bool

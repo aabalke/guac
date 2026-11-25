@@ -17,11 +17,11 @@ const (
 )
 
 type PPU struct {
-	EngineA    Engine
-	EngineB    Engine
-	Rasterizer *gpu.Rasterizer
-	Vram       VRAM
-	Capture    Capture
+	EngineA Engine
+	EngineB Engine
+	Gpu     *gpu.Gpu
+	Vram    VRAM
+	Capture Capture
 
 	// these values are updated in PowCnt1
 	// need to impliment port disabling
@@ -192,9 +192,9 @@ func NewPPU(irq Irq, doDmas func()) *PPU {
 	p.EngineB.Pixels = make([]byte, SCREEN_WIDTH*SCREEN_HEIGHT*4)
 	p.EngineB.IsB = true
 
-	p.Rasterizer = gpu.NewRasterizer(irq, doDmas)
+	p.Gpu = gpu.NewGpu(irq, doDmas)
 
-	texCache := &p.Rasterizer.GeoEngine.TextureCache
+	texCache := &p.Gpu.GeoEngine.TextureCache
 	p.Vram.Init(texCache, &p.EngineA, &p.EngineB)
 
 	p.Capture.Init(
@@ -202,8 +202,8 @@ func NewPPU(irq Irq, doDmas func()) *PPU {
 		p,
 		&p.EngineA.Dispcnt.VramBlock,
 		&p.EngineA.Pixels,
-		&p.Rasterizer.Render.Palettes,
-		&p.Rasterizer.Render.Alphas,
+		&p.Gpu.Render.Palettes,
+		&p.Gpu.Render.Alphas,
 	)
 
 	// screenoff optimization

@@ -56,7 +56,7 @@ func (nds *Nds) InputHandler(justKeys, keys []ebiten.Key, justButtons, buttons [
 		case slices.Contains(keyCfg.RotationToggle, key):
 			*nds.Screen.Rotation = (*nds.Screen.Rotation + 1) % 4
 		case slices.Contains(keyCfg.ExportScene, key):
-			nds.ppu.Rasterizer.Export.Export()
+			nds.ppu.Gpu.Export.Export()
 		}
 	}
 
@@ -101,7 +101,7 @@ func (nds *Nds) InputHandler(justKeys, keys []ebiten.Key, justButtons, buttons [
 		case slices.Contains(buttonCfg.RotationToggle, button):
 			*nds.Screen.Rotation = (*nds.Screen.Rotation + 1) % 4
 		case slices.Contains(buttonCfg.ExportScene, button):
-			nds.ppu.Rasterizer.Export.Export()
+			nds.ppu.Gpu.Export.Export()
 		}
 	}
 

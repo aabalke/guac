@@ -1,20 +1,18 @@
 package gpu
 
-import (
-	"github.com/aabalke/guac/emu/nds/gpu/gl"
-)
+import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
 type RearPlane struct {
 	paramActive      [8]bool
 	Enabled          bool
-	ClearColor       gl.Color
+	ClearColor       rast.Color
 	FogEnabled       bool
 	Id               uint32
 	ClearDepth       uint32
 	OffsetX, OffsetY uint32
 	VRAM             *Vram
 
-	Color [256 * 256]gl.Color
+	Color [256 * 256]rast.Color
 	Depth [256 * 256]float64
 	Fog   [256 * 256]bool
 }
@@ -65,7 +63,7 @@ func (r *RearPlane) Cache() {
 
 		colorData := vram.ReadTexture16(SLOT2_BASE + i*2)
 		if transparent := colorData&0x8000 == 0; transparent {
-			r.Color[i] = gl.Transparent
+			r.Color[i] = rast.Transparent
 		} else {
 			r.Color[i] = Write15BitColor(uint32(colorData))
 		}
