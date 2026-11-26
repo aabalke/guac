@@ -35,12 +35,12 @@ func (f *Fog) ApplyFog(c rast.Color, depth float64) rast.Color {
 		b0 = f.Boundary[region-1]
 	}
 
-	if region < 31 {
-		d1 = float64(f.Density[region])
-		b1 = f.Boundary[region]
-	} else {
+	if region == 32 {
 		d1 = float64(f.Density[31])
 		b1 = f.Boundary[31]
+	} else {
+		d1 = float64(f.Density[region])
+		b1 = f.Boundary[region]
 	}
 
 	diff := (depth - b0) / (b1 - b0)

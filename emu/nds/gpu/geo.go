@@ -26,14 +26,31 @@ type GeoEngine struct {
 
 	Fifo, pipe, flood *Queue
 
-	Viewport  Viewport
+	Viewport struct {
+		X1, Y1, X2, Y2 uint8
+	}
+
 	Disp3dCnt Disp3dCnt
 
 	// actively edited structs
 	ActivePoly Polygon
 	Color      rast.Color
 	Texture    Texture
-	LightData  LightData
+
+	LightData struct {
+		Lights [4]struct {
+			Vector     rast.Vector
+			HalfVector rast.Vector
+			Color      rast.Color
+		}
+		Normal         rast.Vector
+		Diffuse        rast.Color
+		Ambient        rast.Color
+		Specular       rast.Color
+		Emission       rast.Color
+		SpecularTbl    [32 * 8]float32
+		UseSpecularTbl bool
+	}
 
 	pendingPolyAttr    uint32
 	lastVertexPosition rast.VectorW
@@ -53,6 +70,10 @@ type GeoEngine struct {
 	VecTestData [3]uint16
 	ToonTbl     [32]rast.Color
 	Fog         Fog
+	Edge        struct {
+		V     [8]uint16
+		Color [8]rast.Color
+	}
 
 	TextureCache TextureCache
 	Vram         *Vram
@@ -85,23 +106,6 @@ type Texture struct {
 	TransparentZero    bool
 }
 
-type LightData struct {
-	Lights         [4]Light
-	Normal         rast.Vector
-	DiffuseColor   rast.Color
-	AmbientColor   rast.Color
-	SpecularColor  rast.Color
-	EmissionColor  rast.Color
-	UseSpecularTbl bool
-	ShininessTbl   [32 * 8]float32
-}
-
-type Light struct {
-	Vector     rast.Vector
-	HalfVector rast.Vector
-	Color      rast.Color
-}
-
 type MtxStack struct {
 	Curr rast.Matrix
 	Mtxs []rast.Matrix
@@ -129,6 +133,10 @@ func NewGeoEngine(buffers *Buffers, irq Irq, vram *Vram, doDmas func()) *GeoEngi
 	g.Stacks[1].Mtxs = make([]rast.Matrix, 32)
 	g.Stacks[2].Mtxs = make([]rast.Matrix, 32)
 	g.Stacks[3].Mtxs = make([]rast.Matrix, 1)
+
+	for i := range len(g.Edge.Color) {
+		g.Edge.Color[i] = rast.Color{A: 1}
+	}
 
 	return g
 }

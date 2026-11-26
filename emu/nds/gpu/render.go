@@ -17,11 +17,11 @@ const (
 
 type Render struct {
 	Gpu       *Gpu
-	Palettes  []uint32
-	Alphas    []uint32
 	Context   *rast.Context
 	Buffers   *Buffers
 	RearPlane *RearPlane
+	Palettes  []uint32
+	Alphas    []uint32
 }
 
 func NewRender(g *Gpu, buffers *Buffers, rp *RearPlane) *Render {
@@ -172,7 +172,14 @@ func (r *Render) UpdateRender() {
 		r.ApplyFog(buf.DepthBufferW)
 	}
 
-	r.ImageToPixels(r.Context.ColorBuffer)
+	for i, c := range r.Context.ColorBuffer {
+		r5 := uint32(min(0x1F, max(0, c.R*0x1F)))
+		g5 := uint32(min(0x1F, max(0, c.G*0x1F))) << 5
+		b5 := uint32(min(0x1F, max(0, c.B*0x1F))) << 10
+		a5 := uint32(min(0x1F, max(0, c.A*0x1F)))
+		r.Palettes[i] = r5 | g5 | b5
+		r.Alphas[i] = a5
+	}
 }
 
 func (r *Render) ApplyFog(depthW bool) {
@@ -231,7 +238,7 @@ Outer:
 				}
 
 				if (*depths)[i] < float32(r.Context.ClearDepth)/rast.MAX_DEPTH {
-					r.Context.ColorBuffer[i] = r.Gpu.Edge.Color[id/8]
+					r.Context.ColorBuffer[i] = r.Gpu.GeoEngine.Edge.Color[id/8]
 					continue Outer
 				}
 
@@ -242,7 +249,7 @@ Outer:
 				}
 
 				if (*depths)[i] < (*depths)[n] {
-					r.Context.ColorBuffer[i] = r.Gpu.Edge.Color[id/8]
+					r.Context.ColorBuffer[i] = r.Gpu.GeoEngine.Edge.Color[id/8]
 					continue Outer
 				}
 			}
@@ -381,17 +388,5 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 			r.Context.DrawQuad(quad)
 		}
-	}
-}
-
-func (r *Render) ImageToPixels(img []rast.Color) {
-	for i := range HEIGHT * WIDTH {
-		c := img[i]
-		r5 := uint32(min(0x1F, max(0, c.R*0x1F)))
-		g5 := uint32(min(0x1F, max(0, c.G*0x1F))) << 5
-		b5 := uint32(min(0x1F, max(0, c.B*0x1F))) << 10
-		a5 := uint32(min(0x1F, max(0, c.A*0x1F)))
-		r.Palettes[i] = r5 | g5 | b5
-		r.Alphas[i] = a5
 	}
 }

@@ -344,7 +344,7 @@ func NORMAL(g *GeoEngine, params []uint32) {
 	*n = directionalMtx.VecMul3x3(v)
 
 	ld := &g.LightData
-	g.Color = ld.EmissionColor
+	g.Color = ld.Emission
 
 	for i, v := range ld.Lights {
 
@@ -356,20 +356,20 @@ func NORMAL(g *GeoEngine, params []uint32) {
 		shininessLevel := float32(math.Pow(float64(max(0, -v.HalfVector.Dot(*n))), 2))
 
 		if ld.UseSpecularTbl {
-			shininessLevel = ld.ShininessTbl[uint32(shininessLevel)]
+			shininessLevel = ld.SpecularTbl[uint32(shininessLevel)]
 		}
 
-		g.Color.R += ld.SpecularColor.R * v.Color.R * shininessLevel
-		g.Color.R += ld.DiffuseColor.R * v.Color.R * diffuseLevel
-		g.Color.R += ld.AmbientColor.R * v.Color.R
+		g.Color.R += ld.Specular.R * v.Color.R * shininessLevel
+		g.Color.R += ld.Diffuse.R * v.Color.R * diffuseLevel
+		g.Color.R += ld.Ambient.R * v.Color.R
 
-		g.Color.G += ld.SpecularColor.G * v.Color.G * shininessLevel
-		g.Color.G += ld.DiffuseColor.G * v.Color.G * diffuseLevel
-		g.Color.G += ld.AmbientColor.G * v.Color.G
+		g.Color.G += ld.Specular.G * v.Color.G * shininessLevel
+		g.Color.G += ld.Diffuse.G * v.Color.G * diffuseLevel
+		g.Color.G += ld.Ambient.G * v.Color.G
 
-		g.Color.B += ld.SpecularColor.B * v.Color.B * shininessLevel
-		g.Color.B += ld.DiffuseColor.B * v.Color.B * diffuseLevel
-		g.Color.B += ld.AmbientColor.B * v.Color.B
+		g.Color.B += ld.Specular.B * v.Color.B * shininessLevel
+		g.Color.B += ld.Diffuse.B * v.Color.B * diffuseLevel
+		g.Color.B += ld.Ambient.B * v.Color.B
 	}
 
 	g.Color.R = min(0.99, g.Color.R)
@@ -469,17 +469,17 @@ func PLTT_BASE(g *GeoEngine, params []uint32) {
 }
 
 func DIF_AMB(g *GeoEngine, params []uint32) {
-	g.LightData.DiffuseColor = Write15BitColor(params[0])
-	g.LightData.AmbientColor = Write15BitColor(params[0] >> 16)
+	g.LightData.Diffuse = Write15BitColor(params[0])
+	g.LightData.Ambient = Write15BitColor(params[0] >> 16)
 
 	if setVertex := params[0]&0x8000 != 0; setVertex {
-		g.Color = g.LightData.DiffuseColor
+		g.Color = g.LightData.Diffuse
 	}
 }
 
 func SPE_EMI(g *GeoEngine, params []uint32) {
-	g.LightData.SpecularColor = Write15BitColor(params[0])
-	g.LightData.EmissionColor = Write15BitColor(params[0] >> 16)
+	g.LightData.Specular = Write15BitColor(params[0])
+	g.LightData.Emission = Write15BitColor(params[0] >> 16)
 	g.LightData.UseSpecularTbl = params[0]&0x8000 != 0
 }
 
@@ -507,10 +507,10 @@ func LIGHT_COLOR(g *GeoEngine, params []uint32) {
 func SHININESS(g *GeoEngine, params []uint32) {
 	var i uint32
 	for _, v := range params {
-		g.LightData.ShininessTbl[i+0] = float32(v&0xFF) / 0xFF
-		g.LightData.ShininessTbl[i+1] = float32((v>>8)&0xFF) / 0xFF
-		g.LightData.ShininessTbl[i+2] = float32((v>>16)&0xFF) / 0xFF
-		g.LightData.ShininessTbl[i+3] = float32((v>>24)&0xFF) / 0xFF
+		g.LightData.SpecularTbl[i+0] = float32(v&0xFF) / 0xFF
+		g.LightData.SpecularTbl[i+1] = float32((v>>8)&0xFF) / 0xFF
+		g.LightData.SpecularTbl[i+2] = float32((v>>16)&0xFF) / 0xFF
+		g.LightData.SpecularTbl[i+3] = float32((v>>24)&0xFF) / 0xFF
 		i += 4
 	}
 }

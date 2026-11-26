@@ -2,6 +2,8 @@ package gpu
 
 import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
+const REAR_SIZE = 256 * 256
+
 type RearPlane struct {
 	paramActive      [8]bool
 	Enabled          bool
@@ -10,11 +12,11 @@ type RearPlane struct {
 	Id               uint32
 	ClearDepth       uint32
 	OffsetX, OffsetY uint32
-	VRAM             *Vram
+	Vram             *Vram
 
-	Color [256 * 256]rast.Color
-	Depth [256 * 256]float64
-	Fog   [256 * 256]bool
+	Color [REAR_SIZE]rast.Color
+	Depth [REAR_SIZE]float64
+	Fog   [REAR_SIZE]bool
 }
 
 func (r *RearPlane) Write(addr uint32, v uint8) {
@@ -36,7 +38,7 @@ func (r *RearPlane) Write(addr uint32, v uint8) {
 	case 0x352:
 		r.ClearColor.A = float32(v&0x1F) / 0x1F
 	case 0x353:
-		r.Id = uint32(v & 0b11_1111)
+		r.Id = uint32(v & 0x3F)
 	case 0x354:
 		r.ClearDepth &^= 0xFF
 		r.ClearDepth |= uint32(v)
@@ -51,24 +53,21 @@ func (r *RearPlane) Write(addr uint32, v uint8) {
 }
 
 func (r *RearPlane) Cache() {
-	vram := r.VRAM
-
 	const (
 		SLOT2_BASE = 0x40000
 		SLOT3_BASE = 0x60000
-		REAR_SIZE  = uint32(256 * 256)
 	)
 
-	for i := range REAR_SIZE {
+	for i := range uint32(REAR_SIZE) {
 
-		colorData := vram.ReadTexture16(SLOT2_BASE + i*2)
+		colorData := r.Vram.ReadTexture16(SLOT2_BASE + i*2)
 		if transparent := colorData&0x8000 == 0; transparent {
 			r.Color[i] = rast.Transparent
 		} else {
 			r.Color[i] = Write15BitColor(uint32(colorData))
 		}
 
-		depthData := vram.ReadTexture16(SLOT3_BASE + i*2)
+		depthData := r.Vram.ReadTexture16(SLOT3_BASE + i*2)
 
 		depth := uint32(depthData &^ 0x8000)
 		//depth = (depth * 0x200) + ((depth + 1)/ 0x8000) * 0x1FF //gbatek wrong

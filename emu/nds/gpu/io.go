@@ -10,7 +10,7 @@ import (
 func (g *Gpu) Read(addr uint32) uint8 {
 	switch {
 	case addr >= 0x330 && addr < 0x340:
-		return uint8(g.Edge.V[(addr-0x330)/2] >> (addr & 1))
+		return uint8(g.GeoEngine.Edge.V[(addr-0x330)/2] >> (addr & 1))
 	case addr >= 0x358 && addr < 0x380:
 		return g.ReadFog(addr)
 	}
@@ -144,7 +144,7 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 	switch {
 	case addr >= 0x330 && addr < 0x340:
 
-		e := &g.Edge
+		e := &g.GeoEngine.Edge
 
 		addr -= 0x330
 

@@ -223,13 +223,13 @@ func writeFile(path, s string) bool {
 	}
 	defer f.Close()
 
-	writer := bufio.NewWriter(f)
-	_, err = writer.Write([]byte(s))
+	w := bufio.NewWriter(f)
+	_, err = w.Write([]byte(s))
 	if err != nil {
 		return false
 	}
 
-	writer.Flush()
+	w.Flush()
 
 	return true
 }

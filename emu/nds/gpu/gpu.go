@@ -2,20 +2,20 @@ package gpu
 
 import (
 	"github.com/aabalke/guac/config"
-	"github.com/aabalke/guac/emu/nds/gpu/rast"
 )
 
 type Gpu struct {
-	Viewport   Viewport
-	GeoEngine  *GeoEngine
-	Buffers    *Buffers
-	Render     *Render
-	ClearColor rast.Color
-	RearPlane  RearPlane
-	Vram       Vram
-	Disp1Dot   Disp1Dot
-	Edge       Edge
-	Export     *Export
+	GeoEngine *GeoEngine
+	Buffers   *Buffers
+	Render    *Render
+	Export    *Export
+	RearPlane RearPlane
+	Vram      Vram
+
+	Disp1Dot struct {
+		param uint16
+		V     float64
+	}
 }
 
 type Irq interface {
@@ -27,11 +27,7 @@ func NewGpu(irq Irq, doDmas func()) *Gpu {
 	g.Buffers = NewBuffers()
 	g.GeoEngine = NewGeoEngine(g.Buffers, irq, &g.Vram, doDmas)
 	g.Render = NewRender(g, g.Buffers, &g.RearPlane)
-	g.RearPlane.VRAM = &g.Vram
-
-	for i := range len(g.Edge.Color) {
-		g.Edge.Color[i] = rast.Color{A: 1}
-	}
+	g.RearPlane.Vram = &g.Vram
 
 	g.Export = NewExport(
 		config.Conf.Nds.Export.Directory,
@@ -57,11 +53,7 @@ type Disp3dCnt struct {
 }
 
 func (d *Disp3dCnt) Read(b uint8) uint8 {
-	if b == 0 {
-		return uint8(d.v)
-	}
-
-	return uint8(d.v >> 8)
+	return uint8(d.v >> (b * 8))
 }
 
 func (d *Disp3dCnt) Write(v, b uint8) {
@@ -94,18 +86,4 @@ func (d *Disp3dCnt) Write(v, b uint8) {
 	}
 
 	d.RearPlaneBitmapEnabled = (v>>6)&1 != 0
-}
-
-type Viewport struct {
-	X1, Y1, X2, Y2 uint8
-}
-
-type Disp1Dot struct {
-	param uint16
-	V     float64
-}
-
-type Edge struct {
-	V     [8]uint16
-	Color [8]rast.Color
 }
