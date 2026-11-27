@@ -5,8 +5,7 @@ import "github.com/aabalke/guac/emu/nds/gpu/rast"
 const REAR_SIZE = 256 * 256
 
 type RearPlane struct {
-	paramActive      [8]bool
-	Enabled          bool
+	Enabled          uint8
 	ClearColor       rast.Color
 	FogEnabled       bool
 	Id               uint32
@@ -20,13 +19,10 @@ type RearPlane struct {
 }
 
 func (r *RearPlane) Write(addr uint32, v uint8) {
-	// disable rearplane if all zero
-	r.paramActive[addr-0x350] = v != 0
-	r.Enabled = false
-	for _, v := range r.paramActive {
-		if v {
-			r.Enabled = true
-		}
+	if bitIdx := uint8(1 << (addr - 0x350)); v != 0 {
+		r.Enabled = r.Enabled | bitIdx
+	} else {
+		r.Enabled = (r.Enabled &^ bitIdx)
 	}
 
 	switch addr {
@@ -40,11 +36,9 @@ func (r *RearPlane) Write(addr uint32, v uint8) {
 	case 0x353:
 		r.Id = uint32(v & 0x3F)
 	case 0x354:
-		r.ClearDepth &^= 0xFF
-		r.ClearDepth |= uint32(v)
+		r.ClearDepth = (r.ClearDepth &^ 0x00FF) | uint32(v)
 	case 0x355:
-		r.ClearDepth &^= 0xFF << 8
-		r.ClearDepth |= uint32(v&^0x80) << 8
+		r.ClearDepth = (r.ClearDepth &^ 0xFF00) | (uint32(v&0x7F) << 8)
 	case 0x356:
 		r.OffsetX = uint32(v)
 	case 0x357:

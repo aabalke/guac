@@ -25,7 +25,7 @@ type Render struct {
 }
 
 func NewRender(g *Gpu, buffers *Buffers, rp *RearPlane) *Render {
-	r := &Render{
+	return &Render{
 		Gpu:       g,
 		Buffers:   buffers,
 		Context:   rast.NewContext(WIDTH, HEIGHT),
@@ -33,16 +33,12 @@ func NewRender(g *Gpu, buffers *Buffers, rp *RearPlane) *Render {
 		Palettes:  make([]uint32, WIDTH*HEIGHT),
 		Alphas:    make([]uint32, WIDTH*HEIGHT),
 	}
-
-	return r
 }
 
 func (r *Render) ResetRasterizer() {
-	r.Context.AlphaBlending = r.Gpu.GeoEngine.Disp3dCnt.AlphaBlending
-	r.Context.EdgeEnabled = r.Gpu.GeoEngine.Disp3dCnt.EdgeMarking
 	r.Context.ClearColor = rast.Transparent
 
-	if !r.RearPlane.Enabled {
+	if r.RearPlane.Enabled == 0 {
 		r.Context.EdgeClearId = DEF_REAR_POLY_ID
 		r.Context.ClearDepth = uint32(rast.MAX_DEPTH)
 
@@ -86,19 +82,22 @@ func (r *Render) ClearBitmapPlane() {
 	// could dma copy to buffers if zero offset
 	rp := &r.Gpu.RearPlane
 	for i := range r.Context.Height * r.Context.Width {
-		c := rp.Color[i]
+		r.Context.ColorBuffer[i] = rp.Color[i]
+		r.Context.FogEnabledBuffer[i] = rp.Fog[i]
+
+		// depth is z normalized range 0...1, w is 4096 (W far, W near is 0)
 		d := float32(rp.Depth[i])
-		f := rp.Fog[i]
-		r.Context.ClearBuffersPixel(i, c, d, f)
+		r.Context.DepthBuffer[i] = d / 0xFF_FFFF
+		r.Context.DepthBufferW[i] = d / 0x1000
 	}
 }
 
 func IsAlpha(p *Polygon) bool {
 	// Check if the texture contains an alpha value (and we're using it)
 	switch {
-	case p.Texture.Format == TEX_FMT_A3I5 && (p.Mode == 0 || p.Mode == 2):
+	case p.Texture.Format == TEX_A3I5 && (p.Mode == 0 || p.Mode == 2):
 		return true
-	case p.Texture.Format == TEX_FMT_A5I3 && (p.Mode == 0 || p.Mode == 2):
+	case p.Texture.Format == TEX_A5I3 && (p.Mode == 0 || p.Mode == 2):
 		return true
 	default:
 		return p.Alpha > 0 && p.Alpha < 1
@@ -164,7 +163,7 @@ func (r *Render) UpdateRender() {
 		r.RenderPolygon(&polys[i])
 	}
 
-	if r.Gpu.GeoEngine.Disp3dCnt.EdgeMarking {
+	if r.Context.EdgeEnabled {
 		r.ApplyEdge(buf.DepthBufferW)
 	}
 

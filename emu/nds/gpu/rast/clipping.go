@@ -5,7 +5,7 @@ var clipPlanes = []clipPlane{
 	{-1, 0, 0, 1}, // -x + w >= 0
 	{0, 1, 0, 1},  // y + w >= 0
 	{0, -1, 0, 1}, // -y + w >= 0
-	{0, 0, 1, 1},  // z + w >= 0   (OpenGL style)
+	{0, 0, 1, 1},  // z + w >= 0
 	{0, 0, -1, 1}, // -z + w >= 0
 }
 
@@ -54,9 +54,9 @@ func ClipTriangle(t *Triangle) []*Triangle {
 	w1 := t.V1.Output
 	w2 := t.V2.Output
 	w3 := t.V3.Output
-	p1 := w1.Vector()
-	p2 := w2.Vector()
-	p3 := w3.Vector()
+	p1 := Vector{w1.X, w1.Y, w1.Z}
+	p2 := Vector{w2.X, w2.Y, w2.Z}
+	p3 := Vector{w3.X, w3.Y, w3.Z}
 	points := []VectorW{w1, w2, w3}
 	newPoints := sutherlandHodgman(points, clipPlanes)
 	var result []*Triangle

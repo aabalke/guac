@@ -37,8 +37,6 @@ func (t *Texture) getTextureIdx(u, v float32) int {
 		}
 		tmp := int(v * float32(t.Height))
 
-		// does tmp need - 1 not just flip??
-
 		if flip {
 			y = t.Height - tmp - 1
 		} else {
@@ -46,8 +44,7 @@ func (t *Texture) getTextureIdx(u, v float32) int {
 		}
 
 	} else {
-		y = min(t.Height-1, y)
-		y = max(y, 0)
+		y = max(0, min(t.Height-1, y))
 	}
 
 	if t.RepeatS {
@@ -58,8 +55,6 @@ func (t *Texture) getTextureIdx(u, v float32) int {
 		}
 		tmp := int(u * float32(t.Width))
 
-		// does tmp need - 1 not just flip??
-
 		if flip {
 			x = t.Width - tmp - 1
 		} else {
@@ -67,8 +62,7 @@ func (t *Texture) getTextureIdx(u, v float32) int {
 		}
 
 	} else {
-		x = min(t.Width-1, x)
-		x = max(x, 0)
+		x = max(0, min(t.Width-1, x))
 	}
 
 	return (x + y*t.Width)

@@ -12,27 +12,63 @@ func (g *Gpu) Read(addr uint32) uint8 {
 	case addr >= 0x330 && addr < 0x340:
 		return uint8(g.GeoEngine.Edge.V[(addr-0x330)/2] >> (addr & 1))
 	case addr >= 0x358 && addr < 0x380:
-		return g.ReadFog(addr)
-	}
+		f := &g.GeoEngine.Fog
 
-	switch {
-	case addr < 0x620:
-		// fall
-	case addr < 0x630:
+		if addr >= 0x360 && addr < 0x380 {
+			return f.Density[addr-0x360]
+		}
+
+		switch addr {
+		case 0x35A:
+			return uint8(f.Color.A * 0x1F)
+
+		case 0x35C:
+			return uint8(f.Offset)
+
+		case 0x35D:
+			return uint8(f.Offset >> 8)
+		}
+
+		return 0
+
+	case addr >= 0x620 && addr < 0x630:
 		addr -= 0x620
 		return uint8(g.GeoEngine.PosTestData[addr/4] >> ((addr & 3) * 8))
-	case addr < 0x640:
-		return g.ReadVecTest(addr)
-	case addr < 0x680:
+	case addr >= 0x630 && addr < 0x640:
+		addr -= 0x630
+		return uint8(g.GeoEngine.VecTestData[addr/2] >> ((addr & 1) * 8))
+	case addr >= 0x640 && addr < 0x680:
 		arr := rast.AsArray(&g.GeoEngine.ClipMatrix)
 		return uint8(utils.FromFloat32(arr[(addr-0x640)/4], 12) >> (addr & 3))
-	case addr < 0x6A4:
-		return g.ReadVecMtx(addr)
+	case addr >= 0x680 && addr < 0x6A4:
+		mtx := &g.GeoEngine.Stacks[2].Curr
+		switch addr &^ 3 {
+		case 0x680:
+			return uint8(utils.FromFloat32(mtx.X00, 12) >> (addr & 3))
+		case 0x684:
+			return uint8(utils.FromFloat32(mtx.X01, 12) >> (addr & 3))
+		case 0x688:
+			return uint8(utils.FromFloat32(mtx.X02, 12) >> (addr & 3))
+		case 0x68C:
+			return uint8(utils.FromFloat32(mtx.X10, 12) >> (addr & 3))
+		case 0x690:
+			return uint8(utils.FromFloat32(mtx.X11, 12) >> (addr & 3))
+		case 0x694:
+			return uint8(utils.FromFloat32(mtx.X12, 12) >> (addr & 3))
+		case 0x698:
+			return uint8(utils.FromFloat32(mtx.X20, 12) >> (addr & 3))
+		case 0x69C:
+			return uint8(utils.FromFloat32(mtx.X21, 12) >> (addr & 3))
+		case 0x6A0:
+			return uint8(utils.FromFloat32(mtx.X22, 12) >> (addr & 3))
+		default:
+			panic(fmt.Sprintf("VEC MTX READ FROM NON VEC MTX ADDR %08X", addr))
+		}
 	}
 
 	switch addr {
 	case 0x60, 0x61:
-		return g.GeoEngine.Disp3dCnt.Read(uint8(addr & 1))
+		return uint8(g.GeoEngine.Disp3dCnt.v >> ((addr & 1) * 8))
 	case 0x62, 0x63:
 		return 0
 
@@ -92,54 +128,6 @@ func (g *Gpu) Read(addr uint32) uint8 {
 	return 0
 }
 
-func (g *Gpu) ReadVecTest(addr uint32) uint8 {
-	d := &g.GeoEngine.VecTestData
-
-	switch addr {
-	case 0x630:
-		return uint8(d[0] >> 0)
-	case 0x631:
-		return uint8(d[0] >> 8)
-	case 0x632:
-		return uint8(d[1] >> 0)
-	case 0x633:
-		return uint8(d[1] >> 8)
-	case 0x634:
-		return uint8(d[2] >> 0)
-	case 0x635:
-		return uint8(d[2] >> 8)
-	default:
-		return 0
-	}
-}
-
-func (g *Gpu) ReadVecMtx(addr uint32) uint8 {
-	mtx := &g.GeoEngine.Stacks[2].Curr
-
-	switch addr &^ 3 {
-	case 0x680:
-		return uint8(utils.FromFloat32(mtx.X00, 12) >> (addr & 3))
-	case 0x684:
-		return uint8(utils.FromFloat32(mtx.X01, 12) >> (addr & 3))
-	case 0x688:
-		return uint8(utils.FromFloat32(mtx.X02, 12) >> (addr & 3))
-	case 0x68C:
-		return uint8(utils.FromFloat32(mtx.X10, 12) >> (addr & 3))
-	case 0x690:
-		return uint8(utils.FromFloat32(mtx.X11, 12) >> (addr & 3))
-	case 0x694:
-		return uint8(utils.FromFloat32(mtx.X12, 12) >> (addr & 3))
-	case 0x698:
-		return uint8(utils.FromFloat32(mtx.X20, 12) >> (addr & 3))
-	case 0x69C:
-		return uint8(utils.FromFloat32(mtx.X21, 12) >> (addr & 3))
-	case 0x6A0:
-		return uint8(utils.FromFloat32(mtx.X22, 12) >> (addr & 3))
-	}
-
-	panic(fmt.Sprintf("VEC MTX READ FROM NON VEC MTX ADDR %08X", addr))
-}
-
 func (g *Gpu) Write(addr uint32, v uint8) {
 	switch {
 	case addr >= 0x330 && addr < 0x340:
@@ -163,7 +151,30 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 		g.RearPlane.Write(addr, v)
 		return
 	case addr >= 0x358 && addr < 0x380:
-		g.WriteFog(addr, v)
+		f := &g.GeoEngine.Fog
+
+		if addr >= 0x360 && addr < 0x380 {
+			f.Density[addr-0x360] = v & 0x7F
+			return
+		}
+
+		switch addr {
+		case 0x358, 0x359:
+			f.Color = Convert15BitByte(f.Color, v, uint8(addr&1))
+		case 0x35A:
+			f.Color.A = float32(v&0x1F) / 0x1F
+
+		case 0x35C:
+			f.Offset &^= 0xFF
+			f.Offset |= uint16(v)
+			f.UpdateBoundaries()
+
+		case 0x35D:
+			v &= 0x7F
+			f.Offset &^= 0xFF << 8
+			f.Offset |= uint16(v) << 8
+			f.UpdateBoundaries()
+		}
 		return
 	case addr >= 0x380 && addr < 0x3C0:
 		t := &g.GeoEngine.ToonTbl
@@ -174,12 +185,42 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 
 	switch addr {
 	case 0x60:
-		g.GeoEngine.Disp3dCnt.Write(v, 0)
+		g.GeoEngine.Disp3dCnt.TextureMapping = v&(1<<0) != 0
+		g.GeoEngine.Disp3dCnt.HighlightShading = v&(1<<1) != 0
+		g.GeoEngine.Disp3dCnt.AlphaTesting = v&(1<<2) != 0
+
+		g.Render.Context.AlphaBlending = v&(1<<3) != 0
+
+		g.GeoEngine.Disp3dCnt.AntiAliasing = v&(1<<4) != 0
+
+		g.Render.Context.EdgeEnabled = v&(1<<5) != 0
+
+		g.GeoEngine.Fog.AlphaOnly = v&(1<<6) != 0
+		g.GeoEngine.Fog.Enabled = v&(1<<7) != 0
+		g.GeoEngine.Disp3dCnt.v = (g.GeoEngine.Disp3dCnt.v &^ 0xFF) | uint16(v)
+		return
 	case 0x61:
 
 		prevRear := g.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled
 
-		g.GeoEngine.Disp3dCnt.Write(v, 1)
+		d := &g.GeoEngine.Disp3dCnt
+
+		d.v = (d.v &^ (0x4F << 8)) | (uint16(v&0x4F) << 8)
+
+		g.GeoEngine.Fog.Step = 0x400 >> (v & 0xF)
+		g.GeoEngine.Fog.UpdateBoundaries()
+
+		if v&(1<<4) != 0 {
+			d.ColorRdlinesOverflow = false
+			d.v &^= 1 << 12
+		}
+
+		if v&(1<<5) != 0 {
+			d.PolygonRamOverflow = false
+			d.v &^= 1 << 13
+		}
+
+		d.RearPlaneBitmapEnabled = (v>>6)&1 != 0
 
 		if g.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled && !prevRear {
 			g.RearPlane.Cache()
@@ -203,52 +244,4 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 		g.Disp1Dot.param = (g.Disp1Dot.param & 0xFF) | (uint16(v&0x7F) << 8)
 		g.Disp1Dot.V = float64(g.Disp1Dot.param) / 8
 	}
-}
-
-func (g *Gpu) WriteFog(addr uint32, v uint8) {
-	f := &g.GeoEngine.Fog
-
-	if addr >= 0x360 && addr < 0x380 {
-		f.Density[addr-0x360] = v & 0x7F
-		return
-	}
-
-	switch addr {
-	case 0x358, 0x359:
-		f.Color = Convert15BitByte(f.Color, v, uint8(addr&1))
-	case 0x35A:
-		f.Color.A = float32(v&0x1F) / 0x1F
-
-	case 0x35C:
-		f.Offset &^= 0xFF
-		f.Offset |= uint16(v)
-		f.UpdateBoundaries()
-
-	case 0x35D:
-		v &= 0x7F
-		f.Offset &^= 0xFF << 8
-		f.Offset |= uint16(v) << 8
-		f.UpdateBoundaries()
-	}
-}
-
-func (g *Gpu) ReadFog(addr uint32) uint8 {
-	f := &g.GeoEngine.Fog
-
-	if addr >= 0x360 && addr < 0x380 {
-		return f.Density[addr-0x360]
-	}
-
-	switch addr {
-	case 0x35A:
-		return uint8(f.Color.A * 0x1F)
-
-	case 0x35C:
-		return uint8(f.Offset)
-
-	case 0x35D:
-		return uint8(f.Offset >> 8)
-	}
-
-	return 0
 }

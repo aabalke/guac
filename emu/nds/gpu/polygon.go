@@ -46,9 +46,8 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 			Z: z,
 		}
 
-		mtx := &g.Stacks[3].Curr
-		t.S = t.Sv + vtx.Dot3(mtx.Col(0))
-		t.T = t.Tv + vtx.Dot3(mtx.Col(1))
+		t.S = t.Sv + vtx.Dot3(g.Stacks[3].Curr.Col(0))
+		t.T = t.Tv + vtx.Dot3(g.Stacks[3].Curr.Col(1))
 	}
 
 	pos := rast.VectorW{X: x, Y: y, Z: z, W: 1.0}
@@ -78,7 +77,7 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 		g.Disp3dCnt.PolygonRamOverflow = true
 	}
 
-	if t.Format != TEX_FMT_NONE {
+	if t.Format != TEX_NONE {
 		v.NdsTexture.Width = int(t.SizeS)
 		v.NdsTexture.Height = int(t.SizeT)
 		v.NdsTexture.RepeatS = t.RepeatS

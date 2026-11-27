@@ -38,7 +38,7 @@ var commands = [0x100]func(g *GeoEngine, params []uint32){
 	0x31: SPE_EMI,
 	0x32: LIGHT_VECTOR,
 	0x33: LIGHT_COLOR,
-	0x34: SHININESS,
+	0x34: specular,
 	0x40: BEGIN_VTXS,
 	0x41: END_VTXS,
 	0x50: SWAP_BUFFERS,
@@ -91,7 +91,6 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 		}
 		g.Stacks[0].Curr = g.Stacks[0].Mtxs[0]
 		g.psp = (g.psp - 1) & 1
-		g.UpdateClipMtx = true
 
 	case 1, 2:
 
@@ -102,7 +101,6 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 
 		g.Stacks[1].Curr = g.Stacks[1].Mtxs[g.csp&31]
 		g.Stacks[2].Curr = g.Stacks[2].Mtxs[g.csp&31]
-		g.UpdateClipMtx = true
 
 	default:
 		if g.csp == 0 {
@@ -111,6 +109,8 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 		g.Stacks[3].Curr = g.Stacks[3].Mtxs[0]
 		g.tsp = (g.tsp - 1) & 1
 	}
+
+	g.UpdateClipMtx = g.Mode != 3
 }
 
 func MTX_STORE(g *GeoEngine, params []uint32) {
@@ -135,7 +135,6 @@ func MTX_RESTORE(g *GeoEngine, params []uint32) {
 	switch g.Mode {
 	case 0:
 		g.Stacks[0].Curr = g.Stacks[0].Mtxs[0]
-		g.UpdateClipMtx = true
 
 	case 1, 2:
 
@@ -145,11 +144,12 @@ func MTX_RESTORE(g *GeoEngine, params []uint32) {
 		}
 		g.Stacks[1].Curr = g.Stacks[1].Mtxs[idx]
 		g.Stacks[2].Curr = g.Stacks[2].Mtxs[idx]
-		g.UpdateClipMtx = true
 
 	case 3:
 		g.Stacks[3].Curr = g.Stacks[3].Mtxs[0]
 	}
+
+	g.UpdateClipMtx = g.Mode != 3
 }
 
 func MTX_IDENTITY(g *GeoEngine, _ []uint32) {
@@ -159,9 +159,8 @@ func MTX_IDENTITY(g *GeoEngine, _ []uint32) {
 	if mode == 2 {
 		g.Stacks[1].Curr = rast.Identity()
 	}
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
@@ -178,9 +177,7 @@ func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
 		g.Stacks[1].Curr = m
 	}
 
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
@@ -201,9 +198,7 @@ func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
 		g.Stacks[1].Curr = m
 	}
 
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
@@ -220,9 +215,7 @@ func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
 		g.Stacks[1].Curr = m.Mul(g.Stacks[1].Curr)
 	}
 
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
@@ -243,9 +236,7 @@ func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
 		g.Stacks[1].Curr = m.Mul(g.Stacks[1].Curr)
 	}
 
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
@@ -266,9 +257,7 @@ func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
 		g.Stacks[1].Curr = m.Mul(g.Stacks[1].Curr)
 	}
 
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_SCALE(g *GeoEngine, params []uint32) {
@@ -285,10 +274,7 @@ func MTX_SCALE(g *GeoEngine, params []uint32) {
 	} else {
 		g.Stacks[mode].Curr = g.Stacks[mode].Curr.Scale(v)
 	}
-
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_TRANS(g *GeoEngine, params []uint32) {
@@ -304,9 +290,7 @@ func MTX_TRANS(g *GeoEngine, params []uint32) {
 		g.Stacks[1].Curr = g.Stacks[1].Curr.Translate(v)
 	}
 
-	if mode != 3 {
-		g.UpdateClipMtx = true
-	}
+	g.UpdateClipMtx = mode != 3
 }
 
 func COLOR(g *GeoEngine, params []uint32) {
@@ -328,54 +312,50 @@ func NORMAL(g *GeoEngine, params []uint32) {
 			Z: z / 16,
 		}
 
-		mtx := &g.Stacks[3].Curr
-		tex.S = tex.Sv + vtx.Dot3(mtx.Col(0))
-		tex.T = tex.Tv + vtx.Dot3(mtx.Col(1))
+		tex.S = tex.Sv + vtx.Dot3(g.Stacks[3].Curr.Col(0))
+		tex.T = tex.Tv + vtx.Dot3(g.Stacks[3].Curr.Col(1))
 	}
 
-	directionalMtx := g.Stacks[2].Curr
-	v := rast.Vector{
+	normal := g.Stacks[2].Curr.VecMul3x3(rast.Vector{
 		X: x,
 		Y: y,
 		Z: z,
-	}
+	})
 
-	n := &g.LightData.Normal
-	*n = directionalMtx.VecMul3x3(v)
+	c := g.Emission
 
-	ld := &g.LightData
-	g.Color = ld.Emission
-
-	for i, v := range ld.Lights {
+	for i, light := range g.Lights {
 
 		if !g.ActivePoly.LightsEnabled[i] {
 			continue
 		}
 
-		diffuseLevel := max(0, -v.Vector.Dot(*n))
-		shininessLevel := float32(math.Pow(float64(max(0, -v.HalfVector.Dot(*n))), 2))
+		diffuseLevel := max(0, -light.Vector.Dot(normal))
+		diffuseLevelHalf := max(0, -light.HalfVector.Dot(normal))
+		specularLevel := float32(math.Pow(float64(diffuseLevelHalf), 2))
 
-		if ld.UseSpecularTbl {
-			shininessLevel = ld.SpecularTbl[uint32(shininessLevel)]
+		if g.UseSpecularTbl {
+			specularLevel = g.SpecularTbl[uint32(specularLevel)]
 		}
 
-		g.Color.R += ld.Specular.R * v.Color.R * shininessLevel
-		g.Color.R += ld.Diffuse.R * v.Color.R * diffuseLevel
-		g.Color.R += ld.Ambient.R * v.Color.R
+		c.R += g.Specular.R * light.Color.R * specularLevel
+		c.R += g.Diffuse.R * light.Color.R * diffuseLevel
+		c.R += g.Ambient.R * light.Color.R
 
-		g.Color.G += ld.Specular.G * v.Color.G * shininessLevel
-		g.Color.G += ld.Diffuse.G * v.Color.G * diffuseLevel
-		g.Color.G += ld.Ambient.G * v.Color.G
+		c.G += g.Specular.G * light.Color.G * specularLevel
+		c.G += g.Diffuse.G * light.Color.G * diffuseLevel
+		c.G += g.Ambient.G * light.Color.G
 
-		g.Color.B += ld.Specular.B * v.Color.B * shininessLevel
-		g.Color.B += ld.Diffuse.B * v.Color.B * diffuseLevel
-		g.Color.B += ld.Ambient.B * v.Color.B
+		c.B += g.Specular.B * light.Color.B * specularLevel
+		c.B += g.Diffuse.B * light.Color.B * diffuseLevel
+		c.B += g.Ambient.B * light.Color.B
 	}
 
-	g.Color.R = min(0.99, g.Color.R)
-	g.Color.G = min(0.99, g.Color.G)
-	g.Color.B = min(0.99, g.Color.B)
-	//g.Color.A = 1
+	c.R = min(1, c.R)
+	c.G = min(1, c.G)
+	c.B = min(1, c.B)
+	c.A = min(1, c.B)
+	g.Color = c
 }
 
 func TEXCOORD(g *GeoEngine, params []uint32) {
@@ -391,16 +371,14 @@ func TEXCOORD(g *GeoEngine, params []uint32) {
 		return
 	}
 
-	textureVertex := rast.VectorW{
+	vtx := rast.VectorW{
 		X: tex.Sv,
 		Y: tex.Tv,
 		Z: 1.0 / 16,
 		W: 1.0 / 16,
 	}
-
-	mtx := &g.Stacks[3].Curr
-	tex.S = textureVertex.Dot(mtx.Col(0))
-	tex.T = textureVertex.Dot(mtx.Col(1))
+	tex.S = vtx.Dot(g.Stacks[3].Curr.Col(0))
+	tex.T = vtx.Dot(g.Stacks[3].Curr.Col(1))
 }
 
 func VTX_16(g *GeoEngine, params []uint32) {
@@ -469,23 +447,23 @@ func PLTT_BASE(g *GeoEngine, params []uint32) {
 }
 
 func DIF_AMB(g *GeoEngine, params []uint32) {
-	g.LightData.Diffuse = Write15BitColor(params[0])
-	g.LightData.Ambient = Write15BitColor(params[0] >> 16)
+	g.Diffuse = Write15BitColor(params[0])
+	g.Ambient = Write15BitColor(params[0] >> 16)
 
 	if setVertex := params[0]&0x8000 != 0; setVertex {
-		g.Color = g.LightData.Diffuse
+		g.Color = g.Diffuse
 	}
 }
 
 func SPE_EMI(g *GeoEngine, params []uint32) {
-	g.LightData.Specular = Write15BitColor(params[0])
-	g.LightData.Emission = Write15BitColor(params[0] >> 16)
-	g.LightData.UseSpecularTbl = params[0]&0x8000 != 0
+	g.Specular = Write15BitColor(params[0])
+	g.Emission = Write15BitColor(params[0] >> 16)
+	g.UseSpecularTbl = params[0]&0x8000 != 0
 }
 
 func LIGHT_VECTOR(g *GeoEngine, params []uint32) {
 	idx := params[0] >> 30
-	light := &g.LightData.Lights[idx]
+	light := &g.Lights[idx]
 	light.Vector = g.Stacks[2].Curr.VecMul3x3(rast.Vector{
 		X: utils.ToFloat32(params[0], 10, 9),
 		Y: utils.ToFloat32(params[0]>>10, 10, 9),
@@ -501,16 +479,16 @@ func LIGHT_VECTOR(g *GeoEngine, params []uint32) {
 }
 
 func LIGHT_COLOR(g *GeoEngine, params []uint32) {
-	g.LightData.Lights[params[0]>>30].Color = Write15BitColor(params[0])
+	g.Lights[params[0]>>30].Color = Write15BitColor(params[0])
 }
 
-func SHININESS(g *GeoEngine, params []uint32) {
+func specular(g *GeoEngine, params []uint32) {
 	var i uint32
 	for _, v := range params {
-		g.LightData.SpecularTbl[i+0] = float32(v&0xFF) / 0xFF
-		g.LightData.SpecularTbl[i+1] = float32((v>>8)&0xFF) / 0xFF
-		g.LightData.SpecularTbl[i+2] = float32((v>>16)&0xFF) / 0xFF
-		g.LightData.SpecularTbl[i+3] = float32((v>>24)&0xFF) / 0xFF
+		g.SpecularTbl[i+0] = float32(v&0xFF) / 0xFF
+		g.SpecularTbl[i+1] = float32((v>>8)&0xFF) / 0xFF
+		g.SpecularTbl[i+2] = float32((v>>16)&0xFF) / 0xFF
+		g.SpecularTbl[i+3] = float32((v>>24)&0xFF) / 0xFF
 		i += 4
 	}
 }

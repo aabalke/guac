@@ -36,16 +36,8 @@ func (a Vector) Dot(b Vector) float32 {
 	return a.X*b.X + a.Y*b.Y + a.Z*b.Z
 }
 
-func (a Vector) Add(b Vector) Vector {
-	return Vector{a.X + b.X, a.Y + b.Y, a.Z + b.Z}
-}
-
 func (a Vector) Sub(b Vector) Vector {
 	return Vector{a.X - b.X, a.Y - b.Y, a.Z - b.Z}
-}
-
-func (a Vector) MulScalar(b float32) Vector {
-	return Vector{a.X * b, a.Y * b, a.Z * b}
 }
 
 func (a Vector) Min(b Vector) Vector {

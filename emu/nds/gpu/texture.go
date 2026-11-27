@@ -3,19 +3,20 @@ package gpu
 import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
 const (
-	TEX_FMT_NONE = iota
-	TEX_FMT_A3I5
-	TEX_FMT_4_PAL
-	TEX_FMT_16_PAL
-	TEX_FMT_256_PAL
-	TEX_FMT_4X4
-	TEX_FMT_A5I3
-	TEX_FMT_DIRECT
+	TEX_NONE = iota
+	TEX_A3I5
+	TEX_4PAL
+	TEX_16PAL
+	TEX_256PAL
+	TEX_4X4
+	TEX_A5I3
+	TEX_DIRECT
 )
 
-type TextureCache map[key]*[]rast.Color
-
-type key struct{ base, offset uint32 }
+type (
+	TextureCache map[key]*[]rast.Color
+	key          struct{ base, offset uint32 }
+)
 
 func (t *TextureCache) Reset() {
 	clear(*t)
@@ -23,19 +24,19 @@ func (t *TextureCache) Reset() {
 
 func (t *TextureCache) Add(vram *Vram, tex *Texture, key key) *[]rast.Color {
 	switch tex.Format {
-	case TEX_FMT_4_PAL:
+	case TEX_4PAL:
 		return t.getPaletted(vram, tex, 2, 2)
-	case TEX_FMT_16_PAL:
+	case TEX_16PAL:
 		return t.getPaletted(vram, tex, 4, 1)
-	case TEX_FMT_256_PAL:
+	case TEX_256PAL:
 		return t.getPaletted(vram, tex, 8, 0)
-	case TEX_FMT_A3I5:
+	case TEX_A3I5:
 		return t.getTranslucent(vram, tex, 5)
-	case TEX_FMT_A5I3:
+	case TEX_A5I3:
 		return t.getTranslucent(vram, tex, 3)
-	case TEX_FMT_4X4:
+	case TEX_4X4:
 		return t.getCompressed(vram, tex)
-	case TEX_FMT_DIRECT:
+	case TEX_DIRECT:
 		return t.getDirect(vram, tex)
 	default:
 		return nil

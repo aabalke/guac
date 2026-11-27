@@ -80,13 +80,8 @@ func (m Matrix) Col(i int) VectorW {
 	}
 }
 
-func (m Matrix) Translate(v Vector) Matrix {
-	return Translate(v).Mul(m)
-}
-
-func (m Matrix) Scale(v Vector) Matrix {
-	return Scale(v).Mul(m)
-}
+func (m Matrix) Translate(v Vector) Matrix { return Translate(v).Mul(m) }
+func (m Matrix) Scale(v Vector) Matrix     { return Scale(v).Mul(m) }
 
 func (a Matrix) Mul(b Matrix) Matrix {
 	m := Matrix{}

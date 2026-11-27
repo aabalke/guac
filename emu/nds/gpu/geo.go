@@ -34,23 +34,20 @@ type GeoEngine struct {
 
 	// actively edited structs
 	ActivePoly Polygon
-	Color      rast.Color
 	Texture    Texture
 
-	LightData struct {
-		Lights [4]struct {
-			Vector     rast.Vector
-			HalfVector rast.Vector
-			Color      rast.Color
-		}
-		Normal         rast.Vector
-		Diffuse        rast.Color
-		Ambient        rast.Color
-		Specular       rast.Color
-		Emission       rast.Color
-		SpecularTbl    [32 * 8]float32
-		UseSpecularTbl bool
+	Lights [4]struct {
+		Vector     rast.Vector
+		HalfVector rast.Vector
+		Color      rast.Color
 	}
+	Color          rast.Color
+	Diffuse        rast.Color
+	Ambient        rast.Color
+	Specular       rast.Color
+	Emission       rast.Color
+	SpecularTbl    [32 * 8]float32
+	UseSpecularTbl bool
 
 	pendingPolyAttr    uint32
 	lastVertexPosition rast.VectorW
@@ -128,7 +125,6 @@ func NewGeoEngine(buffers *Buffers, irq Irq, vram *Vram, doDmas func()) *GeoEngi
 		flood:        NewQueue(SIZE_FLOOD),
 	}
 
-	g.Disp3dCnt.Fog = &g.Fog
 	g.Stacks[0].Mtxs = make([]rast.Matrix, 1)
 	g.Stacks[1].Mtxs = make([]rast.Matrix, 32)
 	g.Stacks[2].Mtxs = make([]rast.Matrix, 32)

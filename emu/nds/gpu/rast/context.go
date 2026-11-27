@@ -94,14 +94,6 @@ func (dc *Context) ClearBuffers(c Color, depth float32, edge bool, polyId uint32
 	}
 }
 
-func (dc *Context) ClearBuffersPixel(i int, color Color, depth float32, fog bool) {
-	dc.ColorBuffer[i] = color
-	// depth is z normalized range 0...1, w is 4096 (W far, W near is 0)
-	dc.DepthBuffer[i] = depth / 0xFF_FFFF
-	dc.DepthBufferW[i] = depth / 0x1000
-	dc.FogEnabledBuffer[i] = fog
-}
-
 func edge(a, b, c Vector) float32 {
 	return (b.X-c.X)*(a.Y-c.Y) - (b.Y-c.Y)*(a.X-c.X)
 }
@@ -148,17 +140,18 @@ func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
 
 	// iterate over all pixels in bounding box
 	for y := y0; y <= y1; y++ {
+
 		var d float32
-		d0 := -w00 * ra12
-		d1 := -w01 * ra20
-		d2 := -w02 * ra01
-		if w00 < 0 && d0 > d {
+
+		if d0 := -w00 * ra12; w00 < 0 && d0 > d {
 			d = d0
 		}
-		if w01 < 0 && d1 > d {
+
+		if d1 := -w01 * ra20; w01 < 0 && d1 > d {
 			d = d1
 		}
-		if w02 < 0 && d2 > d {
+
+		if d2 := -w02 * ra01; w02 < 0 && d2 > d {
 			d = d2
 		}
 
@@ -166,9 +159,7 @@ func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
 			d = 0
 		}
 
-		d = float32(int(d))
-		// occurs in pathological cases
-		d = max(0, d)
+		d = max(0, float32(int(d)))
 
 		w0 := w00 + a12*d
 		w1 := w01 + a20*d
@@ -264,7 +255,7 @@ func (dc *Context) rasterize(v0, v1, v2 Vertex, s0, s1, s2 Vector) {
 
 			if !dc.AlphaBlending ||
 				dc.PolygonOpaque ||
-				color.A >= 0.999 ||
+				color.A >= 1 ||
 				dc.NewTranslucentDepth {
 				(*depthBuffer)[i] = depth // precision?
 			}
@@ -320,10 +311,7 @@ func (dc *Context) drawClippedTriangle(v0, v1, v2 Vertex) {
 }
 
 func (dc *Context) DrawTriangle(t *Triangle) {
-	v1 := t.V1
-	v2 := t.V2
-	v3 := t.V3
-
+	v1, v2, v3 := t.V1, t.V2, t.V3
 	if v1.Outside() || v2.Outside() || v3.Outside() {
 		triangles := ClipTriangle(NewTriangle(v1, v2, v3))
 		for _, t := range triangles {
@@ -335,26 +323,6 @@ func (dc *Context) DrawTriangle(t *Triangle) {
 }
 
 func (dc *Context) DrawQuad(q *Quad) {
-	v1 := q.V1
-	v2 := q.V2
-	v3 := q.V3
-	v4 := q.V4
-
-	if v1.Outside() || v2.Outside() || v3.Outside() {
-		triangles := ClipTriangle(NewTriangle(v1, v2, v3))
-		for _, t := range triangles {
-			dc.drawClippedTriangle(t.V1, t.V2, t.V3)
-		}
-	} else {
-		dc.drawClippedTriangle(v1, v2, v3)
-	}
-
-	if v1.Outside() || v3.Outside() || v4.Outside() {
-		triangles := ClipTriangle(NewTriangle(v1, v3, v4))
-		for _, t := range triangles {
-			dc.drawClippedTriangle(t.V1, t.V2, t.V3)
-		}
-	} else {
-		dc.drawClippedTriangle(v1, v3, v4)
-	}
+	dc.DrawTriangle(&Triangle{q.V1, q.V2, q.V3})
+	dc.DrawTriangle(&Triangle{q.V1, q.V3, q.V4})
 }
