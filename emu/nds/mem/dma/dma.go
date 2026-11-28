@@ -101,7 +101,7 @@ type Channel struct {
 		cnt    uint32
 	}
 
-	startEvent scheduler.EventIdx
+	StartEvent scheduler.EventIdx
 }
 
 func NewDma(mem Mem, sch Scheduler, irq Irq, tick func(int64), cycles func(addr, w, seq uint32), IsGXFIFORequesting func() bool) *Dma {
@@ -117,7 +117,7 @@ func NewDma(mem Mem, sch Scheduler, irq Irq, tick func(int64), cycles func(addr,
 	for i := range 4 {
 		d.Chs[i].Idx = i
 		d.Chs[i].dma = d
-		d.Chs[i].startEvent = sch.Register(d.Chs[i].Start, 0)
+		d.Chs[i].StartEvent = sch.Register(d.Chs[i].Start, 0)
 	}
 
 	return d
@@ -246,11 +246,11 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 			//ch.dma.EepromDma(ch.latched.cnt, dst)
 
 			if ch.Mode == DMA_MODE_IMM {
-				ch.dma.Scheduler.Schedule(ch.startEvent, 2, nil)
+				ch.dma.Scheduler.Schedule(ch.StartEvent, 2, nil)
 			}
 
 			if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && ch.dma.IsGXFIFORequesting() {
-				ch.GxTransfer(0, nil)
+				ch.dma.Scheduler.Schedule(ch.StartEvent, 2, nil)
 			}
 
 			return
@@ -258,7 +258,7 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 
 		if prev && !ch.Enabled {
 			ch.disable()
-			ch.dma.Scheduler.Cancel(ch.startEvent)
+			ch.dma.Scheduler.Cancel(ch.StartEvent)
 			return
 		}
 	}
@@ -474,7 +474,7 @@ func (d *Dma) IsRunning() bool {
 func (d *Dma) Raise(mode uint8, late int64) {
 	for i := range 4 {
 		if ch := &d.Chs[i]; ch.Enabled && ch.Mode == mode {
-			d.Scheduler.Schedule(ch.startEvent, 2-late, nil)
+			d.Scheduler.Schedule(ch.StartEvent, 2-late, nil)
 		}
 	}
 }
@@ -491,11 +491,4 @@ func (d *Dma) CheckDmas() uint32 {
 	d.Tick(1)
 
 	return uint32(d.Scheduler.Now() - start)
-}
-
-func (ch *Channel) GxTransfer(late int64, _ any) {
-	if ch.Dst != 0x400_0400 || ch.DstAdj != DMA_ADJ_NON || !ch.isWord {
-		return
-	}
-	ch.dma.Scheduler.Schedule(ch.startEvent, 2, nil)
 }

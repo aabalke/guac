@@ -284,14 +284,15 @@ func (nds *Nds) Update() {
 
 		} else {
 			nds.arm9.Step()
+			nds.ppu.Gpu.GeoEngine.Step()
 		}
 	}
 }
 
 func (nds *Nds) CheckGeoDmas() {
-	for i := range 4 {
-		if ch := &nds.dma9.Chs[i]; ch.Enabled && ch.Mode == dma.ARM9_DMA_MODE_GEO {
-			nds.dma9.Chs[i].GxTransfer(0, nil)
+	for _, ch := range nds.dma9.Chs {
+		if ch.Enabled && ch.Mode == dma.ARM9_DMA_MODE_GEO {
+			nds.dma9.Scheduler.Schedule(ch.StartEvent, 2, nil)
 		}
 	}
 }

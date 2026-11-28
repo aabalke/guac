@@ -1,7 +1,6 @@
 package nds
 
 import (
-	"github.com/aabalke/guac/common/debug"
 	"github.com/aabalke/guac/emu/cpu/arm7"
 )
 
@@ -152,8 +151,7 @@ func (nds *Nds) CyclesDma7(addr, width, seq uint32) {
 func (nds *Nds) Tick9(cycles int64) {
 	// in 66mhz cycles
 	nds.arm9.Timestamp += cycles
-	debug.Vi64[0] = nds.arm9.Timestamp
-	nds.ppu.Gpu.GeoEngine.Step()
+	//nds.ppu.Gpu.GeoEngine.Step()
 
 	for nds.arm7.Timestamp < nds.arm9.Timestamp>>1 {
 		if nds.arm7.Halted {
