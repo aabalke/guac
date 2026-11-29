@@ -102,12 +102,32 @@ func (i *Irq) Write32(addr uint32, v uint32) {
 }
 
 func (i *Irq) SetIRQ(irq uint32) {
-	i.PendingIF |= (1 << irq)
+	//i.IF = (i.PendingIF &^ (1 << 21)) | (i.IF & (1 << 21))
+	i.PendingIF |= (1 << irq) &^ (1 << 21)
 	i.OnWrite(0, nil)
 }
 
-func (i *Irq) OnWrite(late int64, argz any) {
-	i.IF = i.PendingIF
+// GxIrq is used since Irq IF bit 21 has unique behaviour
+// see gbatek GXSTAT description
+func (i *Irq) GxIrq(v bool) {
+	if v {
+		i.PendingIF |= (1 << 21)
+	} else {
+		i.PendingIF &^= (1 << 21)
+	}
+	i.OnWrite(0, true)
+}
+
+func (i *Irq) OnWrite(late int64, gx any) {
+	// NOTE: idc about arm7 since bit 21 is never used for anything
+	// there may be cleaner way of handling than cast any -> bool
+	if _, isGx := gx.(bool); isGx {
+		i.IF = i.PendingIF
+	} else {
+		i.IF = (i.PendingIF &^ (1 << 21)) | (i.IF & (1 << 21))
+	}
+
+	//i.IF = i.PendingIF
 	i.IE = i.PendingIE
 	i.IME = i.PendingIME
 

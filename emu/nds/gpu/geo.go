@@ -87,6 +87,8 @@ type GeoEngine struct {
 
 	Stalled bool
 	Busy    bool
+
+	Timestamp int64
 }
 
 type Texture struct {
@@ -327,12 +329,13 @@ func insidePlane(v rast.VectorW, plane int) bool {
 }
 
 func (g *GeoEngine) doIrq() {
-	if g.FifoIrq == 1 && g.Fifo.Length() < (SIZE_FIFO/2) {
-		g.Irq.SetIRQ(21)
-	}
-
-	if g.FifoIrq == 2 && g.Fifo.IsEmpty() {
-		g.Irq.SetIRQ(21)
+	switch g.FifoIrq {
+	case 1:
+		g.Irq.GxIrq(g.Fifo.Length() < (SIZE_FIFO / 2))
+	case 2:
+		g.Irq.GxIrq(g.Fifo.IsEmpty())
+	default:
+		g.Irq.GxIrq(false)
 	}
 }
 

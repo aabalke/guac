@@ -182,7 +182,7 @@ type Object struct {
 }
 
 type Irq interface {
-	SetIRQ(irq uint32)
+	GxIrq(bool)
 }
 
 func NewPPU(irq Irq, doDmas func()) *PPU {

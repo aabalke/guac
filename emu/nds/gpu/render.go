@@ -278,6 +278,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 		if invalidCnt := len(p.Vertices)%3 != 0; invalidCnt {
 			fmt.Printf("Separate Tri Polygon has invalid vert count.\n")
+			p.Vertices = p.Vertices[:(len(p.Vertices)/3)*3]
 		}
 
 		for i := 0; i < len(p.Vertices); i += 3 {
@@ -304,6 +305,7 @@ func (r *Render) RenderPolygon(p *Polygon) {
 
 		if invalidCnt := len(p.Vertices)%4 != 0; invalidCnt {
 			fmt.Printf("Separate Quad Polygon has invalid vert count.\n")
+			p.Vertices = p.Vertices[:len(p.Vertices)&^3]
 		}
 
 		for i := 0; i < len(p.Vertices); i += 4 {

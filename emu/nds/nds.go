@@ -284,7 +284,6 @@ func (nds *Nds) Update() {
 
 		} else {
 			nds.arm9.Step()
-			nds.ppu.Gpu.GeoEngine.Step()
 		}
 	}
 }

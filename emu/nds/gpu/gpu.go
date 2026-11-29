@@ -19,7 +19,7 @@ type Gpu struct {
 }
 
 type Irq interface {
-	SetIRQ(irq uint32)
+	GxIrq(v bool)
 }
 
 func NewGpu(irq Irq, doDmas func()) *Gpu {
