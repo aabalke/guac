@@ -109,7 +109,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 	nds.arm9 = arm9.NewCpu(&nds.mem.Bus9, jitConfig9, nds.Idle9, nds.Tick9, nds.Cycles9, nds.SetCyclesPerInst)
 	nds.irq7 = irq.NewIrq(nds.Scheduler, &nds.arm7.IrqLine)
 	nds.irq9 = irq.NewIrq(nds.Scheduler, &nds.arm9.IrqLine)
-	nds.ppu = ppu.NewPPU(nds.irq9, nds.CheckGeoDmas)
+	nds.ppu = ppu.NewPPU(nds.irq9.GxIrq, nds.CheckGeoDmas)
 
 	nds.registerEvents()
 
@@ -288,14 +288,6 @@ func (nds *Nds) Update() {
 	}
 }
 
-func (nds *Nds) CheckGeoDmas() {
-	for _, ch := range nds.dma9.Chs {
-		if ch.Enabled && ch.Mode == dma.ARM9_DMA_MODE_GEO {
-			nds.dma9.Scheduler.Schedule(ch.StartEvent, 2, nil)
-		}
-	}
-}
-
 func (nds *Nds) ToggleMute(muted bool) bool {
 	nds.Muted = muted
 	nds.mem.Snd.ToggleMute(nds.Muted)
@@ -380,6 +372,10 @@ func (nds *Nds) OnTimerOverflow(t *timer.Timer, late int64) {
 			next.OverflowHandle(late)
 		}
 	}
+}
+
+func (nds *Nds) CheckGeoDmas() {
+	nds.dma9.Raise(dma.ARM9_DMA_MODE_GEO, 0)
 }
 
 func (nds *Nds) IsGXFIFORequesting() bool {

@@ -38,7 +38,7 @@ var commands = [0x100]func(g *GeoEngine, params []uint32){
 	0x31: SPE_EMI,
 	0x32: LIGHT_VECTOR,
 	0x33: LIGHT_COLOR,
-	0x34: specular,
+	0x34: SHININESS,
 	0x40: BEGIN_VTXS,
 	0x41: END_VTXS,
 	0x50: SWAP_BUFFERS,
@@ -51,10 +51,12 @@ var commands = [0x100]func(g *GeoEngine, params []uint32){
 func NOP(g *GeoEngine, params []uint32) {}
 
 func MTX_MODE(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	g.Mode = params[0] & 3
 }
 
 func MTX_PUSH(g *GeoEngine, _ []uint32) {
+	defer g.tick(17)
 	switch g.Mode {
 	case 0:
 		if g.psp > 0 {
@@ -84,6 +86,7 @@ func MTX_PUSH(g *GeoEngine, _ []uint32) {
 }
 
 func MTX_POP(g *GeoEngine, params []uint32) {
+	defer g.tick(36)
 	switch g.Mode {
 	case 0:
 		if g.csp == 0 {
@@ -114,6 +117,7 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 }
 
 func MTX_STORE(g *GeoEngine, params []uint32) {
+	defer g.tick(17)
 	switch g.Mode {
 	case 0:
 		g.Stacks[0].Mtxs[0] = g.Stacks[0].Curr
@@ -132,6 +136,7 @@ func MTX_STORE(g *GeoEngine, params []uint32) {
 }
 
 func MTX_RESTORE(g *GeoEngine, params []uint32) {
+	defer g.tick(36)
 	switch g.Mode {
 	case 0:
 		g.Stacks[0].Curr = g.Stacks[0].Mtxs[0]
@@ -153,6 +158,7 @@ func MTX_RESTORE(g *GeoEngine, params []uint32) {
 }
 
 func MTX_IDENTITY(g *GeoEngine, _ []uint32) {
+	defer g.tick(19)
 	mode := g.Mode
 
 	g.Stacks[mode].Curr = rast.Identity()
@@ -164,6 +170,7 @@ func MTX_IDENTITY(g *GeoEngine, _ []uint32) {
 }
 
 func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
+	defer g.tick(34)
 	mode := g.Mode
 	m := rast.Matrix{}
 	arr := rast.AsArray(&m)
@@ -181,6 +188,7 @@ func MTX_LOAD_4x4(g *GeoEngine, params []uint32) {
 }
 
 func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
+	defer g.tick(30)
 	mode := g.Mode
 	m := rast.Matrix{X33: 1}
 	arr := rast.AsArray(&m)
@@ -202,6 +210,7 @@ func MTX_LOAD_4x3(g *GeoEngine, params []uint32) {
 }
 
 func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
+	defer g.tick(35)
 	mode := g.Mode
 	m := rast.Matrix{}
 	arr := rast.AsArray(&m)
@@ -213,12 +222,14 @@ func MTX_MULT_4x4(g *GeoEngine, params []uint32) {
 	g.Stacks[mode].Curr = m.Mul(g.Stacks[mode].Curr)
 	if mode == 2 {
 		g.Stacks[1].Curr = m.Mul(g.Stacks[1].Curr)
+		defer g.tick(30)
 	}
 
 	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
+	defer g.tick(31)
 	mode := g.Mode
 	m := rast.Matrix{X33: 1}
 	arr := rast.AsArray(&m)
@@ -234,12 +245,14 @@ func MTX_MULT_4x3(g *GeoEngine, params []uint32) {
 	g.Stacks[mode].Curr = m.Mul(g.Stacks[mode].Curr)
 	if mode == 2 {
 		g.Stacks[1].Curr = m.Mul(g.Stacks[1].Curr)
+		defer g.tick(30)
 	}
 
 	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
+	defer g.tick(28)
 	mode := g.Mode
 	m := rast.Matrix{X33: 1}
 	arr := rast.AsArray(&m)
@@ -255,12 +268,14 @@ func MTX_MULT_3x3(g *GeoEngine, params []uint32) {
 	g.Stacks[mode].Curr = m.Mul(g.Stacks[mode].Curr)
 	if mode == 2 {
 		g.Stacks[1].Curr = m.Mul(g.Stacks[1].Curr)
+		defer g.tick(30)
 	}
 
 	g.UpdateClipMtx = mode != 3
 }
 
 func MTX_SCALE(g *GeoEngine, params []uint32) {
+	defer g.tick(22)
 	mode := g.Mode
 	v := rast.Vector{
 		X: utils.ToFloat32(params[0], 32, 12),
@@ -278,6 +293,7 @@ func MTX_SCALE(g *GeoEngine, params []uint32) {
 }
 
 func MTX_TRANS(g *GeoEngine, params []uint32) {
+	defer g.tick(22)
 	mode := g.Mode
 	v := rast.Vector{
 		X: utils.ToFloat32(params[0], 32, 12),
@@ -288,16 +304,19 @@ func MTX_TRANS(g *GeoEngine, params []uint32) {
 	g.Stacks[mode].Curr = g.Stacks[mode].Curr.Translate(v)
 	if mode == 2 {
 		g.Stacks[1].Curr = g.Stacks[1].Curr.Translate(v)
+		defer g.tick(30)
 	}
 
 	g.UpdateClipMtx = mode != 3
 }
 
 func COLOR(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	g.Color = Write15BitColor(params[0])
 }
 
 func NORMAL(g *GeoEngine, params []uint32) {
+	defer g.tick(9)
 	x := utils.ToFloat32(params[0], 10, 9)
 	y := utils.ToFloat32(params[0]>>10, 10, 9)
 	z := utils.ToFloat32(params[0]>>20, 10, 9)
@@ -326,12 +345,20 @@ func NORMAL(g *GeoEngine, params []uint32) {
 
 	for i, light := range g.Lights {
 
-		if !g.ActivePoly.LightsEnabled[i] {
+		if g.ActivePoly.Lights&(1<<i) == 0 {
 			continue
 		}
 
+		defer g.tick(1)
+
+		halfVector := rast.Vector{
+			X: light.Vector.X / 2,
+			Y: light.Vector.Y / 2,
+			Z: (light.Vector.Z - 1) / 2,
+		}
+
 		diffuseLevel := max(0, -light.Vector.Dot(normal))
-		diffuseLevelHalf := max(0, -light.HalfVector.Dot(normal))
+		diffuseLevelHalf := max(0, -halfVector.Dot(normal))
 		specularLevel := float32(math.Pow(float64(diffuseLevelHalf), 2))
 
 		if g.UseSpecularTbl {
@@ -359,6 +386,7 @@ func NORMAL(g *GeoEngine, params []uint32) {
 }
 
 func TEXCOORD(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	tex := &g.Texture
 	v := params[0]
 
@@ -382,6 +410,7 @@ func TEXCOORD(g *GeoEngine, params []uint32) {
 }
 
 func VTX_16(g *GeoEngine, params []uint32) {
+	defer g.tick(9)
 	x := utils.ToFloat32(params[0], 16, 12)
 	y := utils.ToFloat32(params[0]>>16, 16, 12)
 	z := utils.ToFloat32(params[1], 16, 12)
@@ -389,6 +418,7 @@ func VTX_16(g *GeoEngine, params []uint32) {
 }
 
 func VTX_10(g *GeoEngine, params []uint32) {
+	defer g.tick(8)
 	x := utils.ToFloat32(params[0], 10, 6)
 	y := utils.ToFloat32(params[0]>>10, 10, 6)
 	z := utils.ToFloat32(params[0]>>20, 10, 6)
@@ -396,6 +426,7 @@ func VTX_10(g *GeoEngine, params []uint32) {
 }
 
 func VTX_XY(g *GeoEngine, params []uint32) {
+	defer g.tick(8)
 	x := utils.ToFloat32(params[0], 16, 12)
 	y := utils.ToFloat32(params[0]>>16, 16, 12)
 	z := g.lastVertexPosition.Z
@@ -403,6 +434,7 @@ func VTX_XY(g *GeoEngine, params []uint32) {
 }
 
 func VTX_XZ(g *GeoEngine, params []uint32) {
+	defer g.tick(8)
 	x := utils.ToFloat32(params[0], 16, 12)
 	y := g.lastVertexPosition.Y
 	z := utils.ToFloat32(params[0]>>16, 16, 12)
@@ -410,6 +442,7 @@ func VTX_XZ(g *GeoEngine, params []uint32) {
 }
 
 func VTX_YZ(g *GeoEngine, params []uint32) {
+	defer g.tick(8)
 	x := g.lastVertexPosition.X
 	y := utils.ToFloat32(params[0], 16, 12)
 	z := utils.ToFloat32(params[0]>>16, 16, 12)
@@ -417,6 +450,7 @@ func VTX_YZ(g *GeoEngine, params []uint32) {
 }
 
 func VTX_DIFF(g *GeoEngine, params []uint32) {
+	defer g.tick(8)
 	x := (utils.ToFloat32(params[0], 10, 9) / 8) + g.lastVertexPosition.X
 	y := (utils.ToFloat32(params[0]>>10, 10, 9) / 8) + g.lastVertexPosition.Y
 	z := (utils.ToFloat32(params[0]>>20, 10, 9) / 8) + g.lastVertexPosition.Z
@@ -424,10 +458,12 @@ func VTX_DIFF(g *GeoEngine, params []uint32) {
 }
 
 func POLYGON_ATTR(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	g.pendingPolyAttr = params[0]
 }
 
 func TEXIMAGE_PARAM(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	v := params[0]
 	g.Texture.VramOffset = (v & 0xFFFF) * 8
 	g.Texture.RepeatS = (v>>16)&1 != 0
@@ -443,10 +479,12 @@ func TEXIMAGE_PARAM(g *GeoEngine, params []uint32) {
 }
 
 func PLTT_BASE(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	g.Texture.PaletteBaseAddr = (params[0] & 0x1FFF)
 }
 
 func DIF_AMB(g *GeoEngine, params []uint32) {
+	defer g.tick(4)
 	g.Diffuse = Write15BitColor(params[0])
 	g.Ambient = Write15BitColor(params[0] >> 16)
 
@@ -456,33 +494,28 @@ func DIF_AMB(g *GeoEngine, params []uint32) {
 }
 
 func SPE_EMI(g *GeoEngine, params []uint32) {
+	defer g.tick(4)
 	g.Specular = Write15BitColor(params[0])
 	g.Emission = Write15BitColor(params[0] >> 16)
 	g.UseSpecularTbl = params[0]&0x8000 != 0
 }
 
 func LIGHT_VECTOR(g *GeoEngine, params []uint32) {
-	idx := params[0] >> 30
-	light := &g.Lights[idx]
-	light.Vector = g.Stacks[2].Curr.VecMul3x3(rast.Vector{
+	defer g.tick(6)
+	g.Lights[params[0]>>30].Vector = g.Stacks[2].Curr.VecMul3x3(rast.Vector{
 		X: utils.ToFloat32(params[0], 10, 9),
 		Y: utils.ToFloat32(params[0]>>10, 10, 9),
 		Z: utils.ToFloat32(params[0]>>20, 10, 9),
 	})
-
-	// line of sight vector
-	light.HalfVector = light.Vector
-	light.HalfVector.Z -= 1
-	light.HalfVector.X /= 2
-	light.HalfVector.Y /= 2
-	light.HalfVector.Z /= 2
 }
 
 func LIGHT_COLOR(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	g.Lights[params[0]>>30].Color = Write15BitColor(params[0])
 }
 
-func specular(g *GeoEngine, params []uint32) {
+func SHININESS(g *GeoEngine, params []uint32) {
+	defer g.tick(32)
 	var i uint32
 	for _, v := range params {
 		g.SpecularTbl[i+0] = float32(v&0xFF) / 0xFF
@@ -494,6 +527,7 @@ func specular(g *GeoEngine, params []uint32) {
 }
 
 func BEGIN_VTXS(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	if endPoly := len(g.ActivePoly.Vertices) != 0; endPoly {
 		g.ActivePoly.Texture = g.Texture
 
@@ -515,10 +549,7 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 	v := g.pendingPolyAttr
 
 	g.ActivePoly.v = v
-	g.ActivePoly.LightsEnabled[0] = (v>>0)&1 != 0
-	g.ActivePoly.LightsEnabled[1] = (v>>1)&1 != 0
-	g.ActivePoly.LightsEnabled[2] = (v>>2)&1 != 0
-	g.ActivePoly.LightsEnabled[3] = (v>>3)&1 != 0
+	g.ActivePoly.Lights = uint8(v & 0xF)
 	g.ActivePoly.Mode = uint8(v>>4) & 3
 	g.ActivePoly.Cull = renderMethod[(v>>6)&3]
 	g.ActivePoly.SetNewTranslucentDepth = (v>>11)&1 != 0
@@ -532,15 +563,19 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 	g.ActivePoly.PrimitiveType = uint8(params[0] & 3)
 }
 
-func END_VTXS(g *GeoEngine, params []uint32) {}
+func END_VTXS(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
+}
 
 func SWAP_BUFFERS(g *GeoEngine, params []uint32) {
+	defer g.tick(392)
 	g.Buffers.bufGeo.ManualSort = params[0]&1 != 0
 	g.Buffers.bufGeo.DepthBufferW = params[0]&(1<<1) != 0
-	g.Buffers.SwapSet = true
+	g.Buffers.PendingSwap = true
 }
 
 func VIEWPORT(g *GeoEngine, params []uint32) {
+	defer g.tick(1)
 	g.Viewport.X1 = uint8(params[0])
 	g.Viewport.Y1 = uint8(params[0] >> 8)
 	g.Viewport.X2 = uint8(params[0] >> 16)
@@ -548,6 +583,7 @@ func VIEWPORT(g *GeoEngine, params []uint32) {
 }
 
 func BOX_TEST(g *GeoEngine, params []uint32) {
+	defer g.tick(103)
 	// returns true if any face is within view volume
 	// cur do not have "return false if whole volume is located in box" may need
 	var (
@@ -573,6 +609,7 @@ func BOX_TEST(g *GeoEngine, params []uint32) {
 }
 
 func POS_TEST(g *GeoEngine, params []uint32) {
+	defer g.tick(9)
 	vw := g.ClipMatrix.MulVectorW(rast.VectorW{
 		X: utils.ToFloat32(params[0], 16, 12),
 		Y: utils.ToFloat32(params[0]>>16, 16, 12),
@@ -589,6 +626,7 @@ func POS_TEST(g *GeoEngine, params []uint32) {
 }
 
 func VEC_TEST(g *GeoEngine, params []uint32) {
+	defer g.tick(5)
 	v := g.Stacks[2].Curr.VecMul3x3(rast.Vector{
 		X: utils.ToFloat32(params[0], 10, 9),
 		Y: utils.ToFloat32(params[0]>>10, 10, 9),

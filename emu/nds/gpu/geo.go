@@ -1,6 +1,8 @@
 package gpu
 
-import "github.com/aabalke/guac/emu/nds/gpu/rast"
+import (
+	"github.com/aabalke/guac/emu/nds/gpu/rast"
+)
 
 const (
 	SIZE_FIFO  = 256
@@ -20,26 +22,16 @@ var PARAM_LENGTH = [256]int{
 }
 
 type GeoEngine struct {
-	doDmas  func()
-	Irq     Irq
-	Buffers *Buffers
-
-	Fifo, pipe, flood *Queue
-
-	Viewport struct {
-		X1, Y1, X2, Y2 uint8
-	}
-
-	Disp3dCnt Disp3dCnt
-
-	// actively edited structs
-	ActivePoly Polygon
-	Texture    Texture
+	doDmas            func()
+	gxIrq             func(bool)
+	Buffers           *Buffers
+	Fifo, Pipe, Flood *Queue
+	Viewport          struct{ X1, Y1, X2, Y2 uint8 }
+	Disp3dCnt         Disp3dCnt
 
 	Lights [4]struct {
-		Vector     rast.Vector
-		HalfVector rast.Vector
-		Color      rast.Color
+		Vector rast.Vector
+		Color  rast.Color
 	}
 	Color          rast.Color
 	Diffuse        rast.Color
@@ -48,6 +40,8 @@ type GeoEngine struct {
 	Emission       rast.Color
 	SpecularTbl    [32 * 8]float32
 	UseSpecularTbl bool
+	ActivePoly     Polygon
+	Texture        Texture
 
 	pendingPolyAttr    uint32
 	lastVertexPosition rast.VectorW
@@ -61,7 +55,7 @@ type GeoEngine struct {
 
 	UpdateClipMtx bool
 	ClipMatrix    rast.Matrix
-	WorldMatrix   rast.Matrix // just for export
+	WorldMatrix   rast.Matrix // for export
 
 	PosTestData [4]uint32
 	VecTestData [3]uint16
@@ -111,20 +105,19 @@ type MtxStack struct {
 }
 
 type FifoEntry struct {
-	Cmd   uint32
-	Param uint32
+	Cmd, Param uint32
 }
 
-func NewGeoEngine(buffers *Buffers, irq Irq, vram *Vram, doDmas func()) *GeoEngine {
+func NewGeoEngine(buffers *Buffers, vram *Vram, gxIrq func(bool), doDmas func()) *GeoEngine {
 	g := &GeoEngine{
 		Vram:         vram,
-		Irq:          irq,
+		gxIrq:        gxIrq,
 		doDmas:       doDmas,
 		Buffers:      buffers,
 		TextureCache: make(map[key]*[]rast.Color, 0),
 		Fifo:         NewQueue(SIZE_FIFO),
-		pipe:         NewQueue(SIZE_PIPE),
-		flood:        NewQueue(SIZE_FLOOD),
+		Pipe:         NewQueue(SIZE_PIPE),
+		Flood:        NewQueue(SIZE_FLOOD),
 	}
 
 	g.Stacks[0].Mtxs = make([]rast.Matrix, 1)
@@ -139,59 +132,74 @@ func NewGeoEngine(buffers *Buffers, irq Irq, vram *Vram, doDmas func()) *GeoEngi
 	return g
 }
 
-func (g *GeoEngine) Step() {
-	if g.pipe.IsEmpty() {
+func (g *GeoEngine) Step(timestamp int64) {
+	if g.Buffers.PendingSwap {
+		g.Timestamp = timestamp
 		return
 	}
 
-	if !g.Stalled {
-		g.RunCommand()
+	if g.Pipe.IsEmpty() && !g.Busy {
+		g.Timestamp = timestamp
 		return
 	}
 
-	for g.Stalled {
-		g.RunCommand()
+	for g.Timestamp < timestamp && !g.Pipe.IsEmpty() {
+
+		if !g.Stalled {
+			g.RunCommand()
+			continue
+		}
+
+		//panic("stalled")
+
+		for g.Stalled {
+			g.RunCommand()
+		}
 	}
 }
 
 func (g *GeoEngine) WriteGX(v FifoEntry) {
-	if g.Fifo.IsEmpty() && !g.pipe.IsFull() {
-		g.pipe.Enqueue(v)
+	if g.Fifo.IsEmpty() && !g.Pipe.IsFull() {
+		g.Pipe.Enqueue(v)
 	} else {
 		if g.Fifo.IsFull() {
+			//panic("stalled")
 			g.Stalled = true
-			g.flood.Enqueue(v)
+			g.Flood.Enqueue(v)
 			return
 		}
 		g.Fifo.Enqueue(v)
 	}
 
+	//fmt.Printf("%08X W %02X %d %d\n", g.Timestamp, v.Cmd, g.Pipe.Length(), g.Fifo.Length())
 	g.Busy = true
 }
 
 func (g *GeoEngine) ReadGX() FifoEntry {
-	v := g.pipe.Dequeue()
+	v := g.Pipe.Dequeue()
 
-	if g.pipe.Length() <= (SIZE_PIPE / 2) {
+	if g.Pipe.Length() <= (SIZE_PIPE / 2) {
 
 		for range SIZE_PIPE / 2 {
 			if !g.Fifo.IsEmpty() {
-				g.pipe.Enqueue(g.Fifo.Dequeue())
+				g.Pipe.Enqueue(g.Fifo.Dequeue())
 			}
 		}
 
-		if !g.flood.IsEmpty() {
+		if !g.Flood.IsEmpty() {
 
-			for !g.flood.IsEmpty() {
+			//panic("reading flood")
+
+			for !g.Flood.IsEmpty() {
 
 				if g.Fifo.IsFull() {
 					break
 				}
 
-				g.Fifo.Enqueue(g.flood.Dequeue())
+				g.Fifo.Enqueue(g.Flood.Dequeue())
 			}
 
-			if g.flood.IsEmpty() {
+			if g.Flood.IsEmpty() {
 				g.Stalled = false
 			}
 		}
@@ -202,6 +210,8 @@ func (g *GeoEngine) ReadGX() FifoEntry {
 
 		g.doIrq()
 	}
+
+	//fmt.Printf("%08X R %02X %d %d\n", g.Timestamp, v.Cmd, g.Pipe.Length(), g.Fifo.Length())
 
 	return v
 }
@@ -254,9 +264,8 @@ func (g *GeoEngine) unpack() {
 }
 
 func (g *GeoEngine) RunCommand() {
-	v := g.ReadGX()
-	g.Execute(v)
-	g.Busy = !g.pipe.IsEmpty()
+	g.Execute(g.ReadGX())
+	g.Busy = !g.Pipe.IsEmpty()
 }
 
 func (g *GeoEngine) Execute(v FifoEntry) {
@@ -285,6 +294,21 @@ func (g *GeoEngine) Execute(v FifoEntry) {
 		g.ClipMatrix = pos.Mul(per)
 		g.WorldMatrix = pos
 		g.UpdateClipMtx = false
+	}
+}
+
+func (g *GeoEngine) tick(cycles int64) {
+	g.Timestamp += cycles
+}
+
+func (g *GeoEngine) doIrq() {
+	switch g.FifoIrq {
+	case 1:
+		g.gxIrq(g.Fifo.Length() < (SIZE_FIFO / 2))
+	case 2:
+		g.gxIrq(g.Fifo.IsEmpty())
+	default:
+		g.gxIrq(false)
 	}
 }
 
@@ -325,17 +349,6 @@ func insidePlane(v rast.VectorW, plane int) bool {
 		return v.Z <= v.W // far
 	default:
 		return false
-	}
-}
-
-func (g *GeoEngine) doIrq() {
-	switch g.FifoIrq {
-	case 1:
-		g.Irq.GxIrq(g.Fifo.Length() < (SIZE_FIFO / 2))
-	case 2:
-		g.Irq.GxIrq(g.Fifo.IsEmpty())
-	default:
-		g.Irq.GxIrq(false)
 	}
 }
 

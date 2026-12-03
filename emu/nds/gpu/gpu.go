@@ -18,14 +18,10 @@ type Gpu struct {
 	}
 }
 
-type Irq interface {
-	GxIrq(v bool)
-}
-
-func NewGpu(irq Irq, doDmas func()) *Gpu {
+func NewGpu(gxIrq func(bool), doDmas func()) *Gpu {
 	g := &Gpu{}
 	g.Buffers = NewBuffers()
-	g.GeoEngine = NewGeoEngine(g.Buffers, irq, &g.Vram, doDmas)
+	g.GeoEngine = NewGeoEngine(g.Buffers, &g.Vram, gxIrq, doDmas)
 	g.Render = NewRender(g, g.Buffers, &g.RearPlane)
 	g.RearPlane.Vram = &g.Vram
 

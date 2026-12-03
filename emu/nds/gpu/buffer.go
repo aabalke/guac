@@ -8,9 +8,9 @@ const (
 )
 
 type Buffers struct {
-	bufGeo  *Buffer
-	bufRen  *Buffer
-	SwapSet bool
+	bufGeo      *Buffer
+	bufRen      *Buffer
+	PendingSwap bool
 }
 
 type Buffer struct {
@@ -35,5 +35,5 @@ func (b *Buffers) Swap() {
 	b.bufRen = tmp
 	b.bufGeo.PolyCnt = 0
 	b.bufGeo.VertCnt = 0
-	b.SwapSet = false
+	b.PendingSwap = false
 }

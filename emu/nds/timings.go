@@ -152,13 +152,15 @@ func (nds *Nds) Tick9(cycles int64) {
 	// in 66mhz cycles
 	nds.arm9.Timestamp += cycles
 
-	nds.ppu.Gpu.GeoEngine.Step()
+	a9Timestamp33 := nds.arm9.Timestamp >> 1
 
-	for nds.arm7.Timestamp < nds.arm9.Timestamp>>1 {
+	nds.ppu.Gpu.GeoEngine.Step(a9Timestamp33)
+
+	for nds.arm7.Timestamp < a9Timestamp33 {
 		if nds.arm7.Halted {
 
-			for nds.arm7.Timestamp < nds.arm9.Timestamp>>1 && !nds.irq7.IrqAvailable {
-				nds.Tick7((nds.arm9.Timestamp >> 1) - nds.arm7.Timestamp)
+			for nds.arm7.Timestamp < a9Timestamp33 && !nds.irq7.IrqAvailable {
+				nds.Tick7(a9Timestamp33 - nds.arm7.Timestamp)
 			}
 
 			if nds.irq7.IrqAvailable {

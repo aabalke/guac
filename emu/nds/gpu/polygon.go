@@ -18,7 +18,7 @@ var renderMethod = [...]rast.Cull{
 
 type Polygon struct {
 	v                      uint32
-	LightsEnabled          [4]bool
+	Lights                 uint8
 	Mode                   uint8
 	SetNewTranslucentDepth bool
 	RenderFarPlanePolygons bool

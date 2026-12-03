@@ -181,18 +181,14 @@ type Object struct {
 	BmpBoundaryMask   uint32
 }
 
-type Irq interface {
-	GxIrq(bool)
-}
-
-func NewPPU(irq Irq, doDmas func()) *PPU {
+func NewPPU(gxIrq func(bool), doDmas func()) *PPU {
 	p := &PPU{}
 
 	p.EngineA.Pixels = make([]byte, SCREEN_WIDTH*SCREEN_HEIGHT*4)
 	p.EngineB.Pixels = make([]byte, SCREEN_WIDTH*SCREEN_HEIGHT*4)
 	p.EngineB.IsB = true
 
-	p.Gpu = gpu.NewGpu(irq, doDmas)
+	p.Gpu = gpu.NewGpu(gxIrq, doDmas)
 
 	texCache := &p.Gpu.GeoEngine.TextureCache
 	p.Vram.Init(texCache, &p.EngineA, &p.EngineB)

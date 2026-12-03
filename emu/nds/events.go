@@ -1,6 +1,8 @@
 package nds
 
 import (
+	"fmt"
+
 	"github.com/aabalke/guac/config"
 	"github.com/aabalke/guac/emu/nds/mem/dma"
 	"github.com/aabalke/guac/emu/scheduler"
@@ -57,9 +59,33 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 	d9.H = false
 
 	*vcount++
+	fmt.Printf("VCOUNT %d\n", *vcount)
+	if *vcount >= 263 {
+		*vcount = 0
+	}
 
 	switch *vcount {
+	case 0:
+
+		if capture := &nds.ppu.Capture; capture.Enabled {
+			capture.StartCapture()
+		}
+		nds.ppu.EngineA.Backgrounds[2].BgAffineReset()
+		nds.ppu.EngineA.Backgrounds[3].BgAffineReset()
+		nds.ppu.EngineB.Backgrounds[2].BgAffineReset()
+		nds.ppu.EngineB.Backgrounds[3].BgAffineReset()
+
+		if nds.ppu.Gpu.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled {
+			nds.ppu.Gpu.RearPlane.Cache()
+		}
 	case SCREEN_HEIGHT:
+		// do irqs occur SCREEN_HEIGHT or SCREEN_HEIGHT + 1???
+		if d7.VIrq {
+			nds.irq7.SetIRQ(0)
+		}
+		if d9.VIrq {
+			nds.irq9.SetIRQ(0)
+		}
 		if capture := &nds.ppu.Capture; capture.ActiveCapture {
 			capture.EndCapture()
 		}
@@ -69,8 +95,11 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.dma7.Raise(dma.DMA_MODE_VBL, late)
 		nds.dma9.Raise(dma.DMA_MODE_VBL, late)
 
-		if nds.ppu.Gpu.Buffers.SwapSet {
-			nds.ppu.Gpu.Buffers.Swap()
+		if nds.ppu.EngineA.Dispcnt.Is3D {
+			if nds.ppu.Gpu.Buffers.PendingSwap {
+				nds.ppu.Gpu.Buffers.Swap()
+			}
+			nds.ppu.Gpu.Render.UpdateRender()
 		}
 
 		if !config.Conf.General.Headless {
@@ -86,40 +115,9 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 			nds.Screen.Mu.Unlock()
 		}
 
-	case SCREEN_HEIGHT + 1:
-		if d7.VIrq {
-			nds.irq7.SetIRQ(0)
-		}
-		if d9.VIrq {
-			nds.irq9.SetIRQ(0)
-		}
-
-	case 214:
-		if nds.ppu.EngineA.Dispcnt.Is3D {
-			//nds.ppu.Rasterizer.Vram.SyncTextures(
-			//	&nds.ppu.Vram.TextureSlots,
-			//	&nds.ppu.Vram.TexPalSlots,
-			//)
-			nds.ppu.Gpu.Render.UpdateRender()
-		}
-
-	case NUM_SCANLINES - 1:
+	case NUM_SCANLINES:
 		d7.V = false
 		d9.V = false
-	case NUM_SCANLINES:
-		*vcount = 0
-
-		if capture := &nds.ppu.Capture; capture.Enabled {
-			capture.StartCapture()
-		}
-		nds.ppu.EngineA.Backgrounds[2].BgAffineReset()
-		nds.ppu.EngineA.Backgrounds[3].BgAffineReset()
-		nds.ppu.EngineB.Backgrounds[2].BgAffineReset()
-		nds.ppu.EngineB.Backgrounds[3].BgAffineReset()
-
-		if nds.ppu.Gpu.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled {
-			nds.ppu.Gpu.RearPlane.Cache()
-		}
 	}
 
 	match := d7.LYC == *vcount

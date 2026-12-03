@@ -472,8 +472,8 @@ func (d *Dma) IsRunning() bool {
 }
 
 func (d *Dma) Raise(mode uint8, late int64) {
-	for i := range 4 {
-		if ch := &d.Chs[i]; ch.Enabled && ch.Mode == mode {
+	for _, ch := range d.Chs {
+		if ch.Enabled && ch.Mode == mode {
 			d.Scheduler.Schedule(ch.StartEvent, 2-late, nil)
 		}
 	}

@@ -5,17 +5,16 @@ import "github.com/aabalke/guac/emu/nds/gpu/rast"
 const REAR_SIZE = 256 * 256
 
 type RearPlane struct {
-	Enabled          uint8
+	Color            [REAR_SIZE]rast.Color
+	Depth            [REAR_SIZE]float64
+	Fog              [REAR_SIZE]bool
+	Vram             *Vram
 	ClearColor       rast.Color
-	FogEnabled       bool
 	Id               uint32
 	ClearDepth       uint32
 	OffsetX, OffsetY uint32
-	Vram             *Vram
-
-	Color [REAR_SIZE]rast.Color
-	Depth [REAR_SIZE]float64
-	Fog   [REAR_SIZE]bool
+	Enabled          uint8
+	FogEnabled       bool
 }
 
 func (r *RearPlane) Write(addr uint32, v uint8) {
