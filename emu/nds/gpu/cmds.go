@@ -529,21 +529,7 @@ func SHININESS(g *GeoEngine, params []uint32) {
 func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 	defer g.tick(1)
 	if endPoly := len(g.ActivePoly.Vertices) != 0; endPoly {
-		g.ActivePoly.Texture = g.Texture
-
-		if g.ActivePoly.Cull != 0 {
-			buf := g.Buffers.bufGeo
-			buf.Polys[buf.PolyCnt] = g.ActivePoly
-			buf.PolyCnt++
-
-			if buf.PolyCnt >= MAX_POLY {
-				buf.PolyCnt = 0
-				g.Disp3dCnt.v |= 1 << 13
-				g.Disp3dCnt.PolygonRamOverflow = true
-			}
-
-		}
-		g.ActivePoly.Vertices = []*rast.Vertex{}
+		addPolygon(g)
 	}
 
 	v := g.pendingPolyAttr
@@ -565,6 +551,25 @@ func BEGIN_VTXS(g *GeoEngine, params []uint32) {
 
 func END_VTXS(g *GeoEngine, params []uint32) {
 	defer g.tick(1)
+	addPolygon(g)
+}
+
+func addPolygon(g *GeoEngine) {
+	g.ActivePoly.Texture = g.Texture
+
+	if g.ActivePoly.Cull != 0 {
+		buf := g.Buffers.bufGeo
+		buf.Polys[buf.PolyCnt] = g.ActivePoly
+		buf.PolyCnt++
+
+		if buf.PolyCnt >= MAX_POLY {
+			buf.PolyCnt = 0
+			g.Disp3dCnt.v |= 1 << 13
+			g.Disp3dCnt.PolygonRamOverflow = true
+		}
+
+	}
+	g.ActivePoly.Vertices = []*rast.Vertex{}
 }
 
 func SWAP_BUFFERS(g *GeoEngine, params []uint32) {
