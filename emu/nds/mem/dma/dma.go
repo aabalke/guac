@@ -98,7 +98,9 @@ type Channel struct {
 		dstPtr unsafe.Pointer
 		src    uint32
 		dst    uint32
-		cnt    uint32
+		cnt    int
+
+		remaining int
 	}
 
 	StartEvent scheduler.EventIdx
@@ -215,7 +217,7 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 			var (
 				src = ch.Src
 				dst = ch.Dst
-				cnt = ch.Cnt
+				cnt = int(ch.Cnt)
 			)
 
 			if ch.isWord {
@@ -237,6 +239,14 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 				}
 			}
 
+			if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && cnt > 112 {
+				ch.latched.remaining = cnt
+
+				if cnt > 112 {
+					cnt = 112
+				}
+			}
+
 			ch.latched.src = src
 			ch.latched.dst = dst
 			ch.latched.cnt = cnt
@@ -248,6 +258,10 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 			if ch.Mode == DMA_MODE_IMM {
 				ch.dma.Scheduler.Schedule(ch.StartEvent, 2, nil)
 			}
+
+			//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
+			//	fmt.Printf("Init Requesting Cnt %04X Remaining %04X\n", ch.latched.cnt, ch.latched.remaining)
+			//}
 
 			if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && ch.dma.IsGXFIFORequesting() {
 				ch.dma.Scheduler.Schedule(ch.StartEvent, 2, nil)
@@ -314,6 +328,10 @@ func (ch *Channel) transfer() {
 			dstOffset = -dstOffset
 		}
 	}
+
+	//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
+	//	fmt.Printf("Starting Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
+	//}
 
 	for ch.latched.cnt > 0 {
 		if ch.dma.ShouldReEnter {
@@ -422,8 +440,21 @@ func (ch *Channel) transfer() {
 		ch.dma.Irq.SetIRQ(8 + uint32(ch.Idx))
 	}
 
-	if ch.Repeat && ch.Mode != DMA_MODE_IMM {
-		cnt := ch.Cnt
+	switch {
+	case ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && ch.Cnt > 112:
+		ch.latched.remaining -= 112
+		ch.latched.cnt = min(ch.latched.remaining, 112)
+
+		if ch.latched.cnt < 0 {
+			ch.latched.cnt = 0
+			ch.disable()
+		}
+
+		// TODO: is there any other aspects like irq etc that need to be handled separately?
+
+	case ch.Repeat && ch.Mode != DMA_MODE_IMM:
+
+		cnt := int(ch.Cnt)
 
 		if cnt == 0 {
 			switch {
@@ -434,6 +465,10 @@ func (ch *Channel) transfer() {
 			default:
 				cnt = 0x4000
 			}
+		}
+
+		if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && cnt > 112 {
+			cnt = 112
 		}
 
 		ch.latched.cnt = cnt
@@ -448,11 +483,15 @@ func (ch *Channel) transfer() {
 			ch.latched.dst = dst
 			ch.latched.dstPtr = ch.dma.Mem.WritePtr(dst)
 		}
-	} else {
+
+	default:
 		ch.disable()
 	}
 
 	ch.dma.SelectNextChannel(ch.Idx)
+	//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
+	//	fmt.Printf("Ending   Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
+	//}
 }
 
 func (d *Dma) SelectNextChannel(curr int) {

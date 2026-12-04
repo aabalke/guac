@@ -1,8 +1,6 @@
 package nds
 
 import (
-	"fmt"
-
 	"github.com/aabalke/guac/config"
 	"github.com/aabalke/guac/emu/nds/mem/dma"
 	"github.com/aabalke/guac/emu/scheduler"
@@ -59,7 +57,7 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 	d9.H = false
 
 	*vcount++
-	fmt.Printf("VCOUNT %d\n", *vcount)
+	//fmt.Printf("VCOUNT %d\n", *vcount)
 	if *vcount >= 263 {
 		*vcount = 0
 	}

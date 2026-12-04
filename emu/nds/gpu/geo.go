@@ -1,6 +1,8 @@
 package gpu
 
 import (
+	"fmt"
+
 	"github.com/aabalke/guac/emu/nds/gpu/rast"
 )
 
@@ -83,6 +85,7 @@ type GeoEngine struct {
 	Busy    bool
 
 	Timestamp int64
+	After     int64
 }
 
 type Texture struct {
@@ -132,29 +135,46 @@ func NewGeoEngine(buffers *Buffers, vram *Vram, gxIrq func(bool), doDmas func())
 	return g
 }
 
-func (g *GeoEngine) Step(timestamp int64) {
+func (g *GeoEngine) Step(target int64) {
+	cycles := target - g.Timestamp
+	g.Timestamp = target
+
 	if g.Buffers.PendingSwap {
-		g.Timestamp = timestamp
 		return
 	}
 
-	if g.Pipe.IsEmpty() && !g.Busy {
-		g.Timestamp = timestamp
+	if !g.Busy && g.Pipe.IsEmpty() {
 		return
 	}
 
-	for g.Timestamp < timestamp && !g.Pipe.IsEmpty() {
-
-		if !g.Stalled {
+	g.After -= cycles
+	if g.After <= 0 {
+		for g.After <= 0 && !g.Pipe.IsEmpty() {
+			//if g.Gx.PushPopCount <= 0 {
+			//	g.Gx.Stat &^= GX_MATRIX_STACK
+			//	g.Gx.PushPopCount = 0
+			//}
+			//if g.Gx.TestCount <= 0 {
+			//	g.Gx.Stat &^= GX_TEST_BUSY
+			//	g.Gx.TestCount = 0
+			//}
 			g.RunCommand()
-			continue
 		}
+	}
 
-		//panic("stalled")
+	//if g.Gx.PushPopCount <= 0 {
+	//	g.Gx.Stat &^= GX_MATRIX_STACK
+	//	g.Gx.PushPopCount = 0
+	//}
+	//if g.Gx.TestCount <= 0 {
+	//	g.Gx.Stat &^= GX_TEST_BUSY
+	//	g.Gx.TestCount = 0
+	//}
 
-		for g.Stalled {
-			g.RunCommand()
-		}
+	if g.After <= 0 && g.Pipe.IsEmpty() {
+		g.Busy = false
+		//g.Gx.Stat &^= GX_BUSY
+		g.After = 0
 	}
 }
 
@@ -172,6 +192,7 @@ func (g *GeoEngine) WriteGX(v FifoEntry) {
 	}
 
 	//fmt.Printf("%08X W %02X %d %d\n", g.Timestamp, v.Cmd, g.Pipe.Length(), g.Fifo.Length())
+
 	g.Busy = true
 }
 
@@ -265,7 +286,6 @@ func (g *GeoEngine) unpack() {
 
 func (g *GeoEngine) RunCommand() {
 	g.Execute(g.ReadGX())
-	g.Busy = !g.Pipe.IsEmpty()
 }
 
 func (g *GeoEngine) Execute(v FifoEntry) {
@@ -273,14 +293,15 @@ func (g *GeoEngine) Execute(v FifoEntry) {
 	g.paramCnt++
 
 	if g.paramCnt < PARAM_LENGTH[v.Cmd] {
+		g.tick(1)
 		return
 	}
 
-	if noParams := g.paramCnt <= 0; noParams {
-		commands[v.Cmd](g, nil)
-	} else {
-		commands[v.Cmd](g, g.params[:g.paramCnt])
+	if commands[v.Cmd] == nil {
+		panic(fmt.Sprintf("UNKNOWN CMD GX %02X\n", v.Cmd))
 	}
+
+	commands[v.Cmd](g, g.params[:g.paramCnt])
 
 	g.paramCnt = 0
 
@@ -298,7 +319,7 @@ func (g *GeoEngine) Execute(v FifoEntry) {
 }
 
 func (g *GeoEngine) tick(cycles int64) {
-	g.Timestamp += cycles
+	g.After += cycles
 }
 
 func (g *GeoEngine) doIrq() {

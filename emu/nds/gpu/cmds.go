@@ -568,10 +568,11 @@ func END_VTXS(g *GeoEngine, params []uint32) {
 }
 
 func SWAP_BUFFERS(g *GeoEngine, params []uint32) {
-	defer g.tick(392)
+	//defer g.tick(392)
 	g.Buffers.bufGeo.ManualSort = params[0]&1 != 0
 	g.Buffers.bufGeo.DepthBufferW = params[0]&(1<<1) != 0
 	g.Buffers.PendingSwap = true
+	g.After = 325
 }
 
 func VIEWPORT(g *GeoEngine, params []uint32) {
