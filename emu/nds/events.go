@@ -57,7 +57,6 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 	d9.H = false
 
 	*vcount++
-	//fmt.Printf("VCOUNT %d\n", *vcount)
 	if *vcount >= 263 {
 		*vcount = 0
 	}
@@ -93,10 +92,12 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.dma7.Raise(dma.DMA_MODE_VBL, late)
 		nds.dma9.Raise(dma.DMA_MODE_VBL, late)
 
+		if nds.ppu.Gpu.Buffers.PendingSwap {
+			// do not place this pending check inside Is3D check
+			// spirit tracks will not boot otherwise
+			nds.ppu.Gpu.Buffers.Swap()
+		}
 		if nds.ppu.EngineA.Dispcnt.Is3D {
-			if nds.ppu.Gpu.Buffers.PendingSwap {
-				nds.ppu.Gpu.Buffers.Swap()
-			}
 			nds.ppu.Gpu.Render.UpdateRender()
 		}
 
