@@ -214,12 +214,14 @@ func NewCpu(mem Mem, jitConfig JitConfig, cycles func(addr, width, seq uint32, i
 		CyclesFunc: cycles,
 		IdleFunc:   idle,
 		LowVector:  true,
-		Isa: queso.Isa{
-			Arch:            queso.ARMv4T,
-			Order:           binary.BigEndian,
-			RegisterNaming:  queso.ConventionNaming,
-			UndefinedOutput: "unknown",
-		},
+	}
+
+	c.Isa = queso.Isa{
+		Arch:            queso.ARMv4T,
+		Order:           binary.BigEndian,
+		RegisterNaming:  queso.ConventionNaming,
+		UndefinedOutput: "unknown",
+		HexOffset:       true,
 	}
 
 	cpuPtrs := GetCpuPtrs(c)
@@ -346,6 +348,8 @@ func (c *Cpu) Step() {
 		mask := uint32(0xFFFF_FFFF >> ((w & 2) * 8))
 		c.Op[1] = *(*uint32)(c.PcPtr) & mask
 	}
+
+	//fmt.Printf("PC %08X OP %08X %s\n", c.Reg.R[15], inst, c.DecodeOp(inst, w == 2))
 
 	if w == 4 {
 		c.DecodeArm(inst)

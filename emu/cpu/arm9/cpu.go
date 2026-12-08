@@ -1,6 +1,7 @@
 package arm9
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"os"
@@ -49,7 +50,9 @@ func NewCpu(m arm7.Mem, jitConfig arm7.JitConfig, idle, tick func(int64), cycles
 		Order:           binary.BigEndian,
 		RegisterNaming:  queso.ConventionNaming,
 		UndefinedOutput: "unknown",
+		HexOffset:       true,
 	}
+
 	c.Mem = m
 	c.Cp15 = NewCp15(c)
 	c.LowVector = false
@@ -69,6 +72,19 @@ func NewCpu(m arm7.Mem, jitConfig arm7.JitConfig, idle, tick func(int64), cycles
 	}
 
 	return c
+}
+
+func (c *Cpu) DecodeOp(op uint32, thumb bool) string {
+	c.Isa.Thumb = thumb
+
+	var b []byte
+	if thumb {
+		b = binary.BigEndian.AppendUint16(b, uint16(op))
+	} else {
+		b = binary.BigEndian.AppendUint32(b, op)
+	}
+	s, _ := c.Isa.Decode(bytes.NewReader(b))
+	return s[0]
 }
 
 func GetCpuPtrs(cpu *Cpu) arm7.CpuPtrs {
@@ -149,6 +165,8 @@ func (c *Cpu) Step() {
 		mask := uint32(0xFFFF_FFFF >> ((w & 2) * 8))
 		c.Op[1] = *(*uint32)(c.PcPtr) & mask
 	}
+
+	//fmt.Printf("PC %08X OP %08X %s\n", c.Reg.R[15], inst, c.DecodeOp(inst, w == 2))
 
 	if w == 4 {
 		c.DecodeArm(inst)
