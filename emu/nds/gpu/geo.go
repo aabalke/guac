@@ -72,6 +72,8 @@ type GeoEngine struct {
 	Vram         *Vram
 
 	// GxStat
+	PushPopCnt    int
+	TestCnt       int
 	StackOverflow bool
 	TestInView    bool
 	FifoIrq       uint8
@@ -150,40 +152,29 @@ func (g *GeoEngine) Step(target int64) {
 	g.After -= cycles
 	if g.After <= 0 {
 		for g.After <= 0 && !g.Pipe.IsEmpty() {
-			//if g.Gx.PushPopCount <= 0 {
-			//	g.Gx.Stat &^= GX_MATRIX_STACK
-			//	g.Gx.PushPopCount = 0
-			//}
-			//if g.Gx.TestCount <= 0 {
-			//	g.Gx.Stat &^= GX_TEST_BUSY
-			//	g.Gx.TestCount = 0
-			//}
+			g.PushPopCnt = max(g.PushPopCnt, 0)
+			g.TestCnt = max(g.TestCnt, 0)
 			g.RunCommand()
 		}
 	}
 
-	//if g.Gx.PushPopCount <= 0 {
-	//	g.Gx.Stat &^= GX_MATRIX_STACK
-	//	g.Gx.PushPopCount = 0
-	//}
-	//if g.Gx.TestCount <= 0 {
-	//	g.Gx.Stat &^= GX_TEST_BUSY
-	//	g.Gx.TestCount = 0
-	//}
+	g.PushPopCnt = max(g.PushPopCnt, 0)
+	g.TestCnt = max(g.TestCnt, 0)
 
 	if g.After <= 0 && g.Pipe.IsEmpty() {
 		g.Busy = false
-		//g.Gx.Stat &^= GX_BUSY
 		g.After = 0
 	}
 }
 
 func (g *GeoEngine) WriteGX(v FifoEntry) {
+	//fmt.Printf("Write Gx Cmd %02X %08X\n", v.Cmd, v.Param)
+
 	if g.Fifo.IsEmpty() && !g.Pipe.IsFull() {
 		g.Pipe.Enqueue(v)
 	} else {
 		if g.Fifo.IsFull() {
-			//panic("stalled")
+			panic("stalled")
 			g.Stalled = true
 			g.Flood.Enqueue(v)
 			return
@@ -194,6 +185,13 @@ func (g *GeoEngine) WriteGX(v FifoEntry) {
 	//fmt.Printf("%08X W %02X %d %d\n", g.Timestamp, v.Cmd, g.Pipe.Length(), g.Fifo.Length())
 
 	g.Busy = true
+
+	switch v.Cmd {
+	case 0x11, 0x12:
+		g.PushPopCnt++
+	case 0x70, 0x71, 0x72:
+		g.TestCnt++
+	}
 }
 
 func (g *GeoEngine) ReadGX() FifoEntry {
@@ -296,6 +294,8 @@ func (g *GeoEngine) Execute(v FifoEntry) {
 		g.tick(1)
 		return
 	}
+
+	//fmt.Printf("Executing %02X\n", v.Cmd)
 
 	if commands[v.Cmd] == nil {
 		panic(fmt.Sprintf("UNKNOWN CMD GX %02X\n", v.Cmd))

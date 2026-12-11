@@ -95,7 +95,7 @@ func (b *Bus9) ReadIO(addr uint32) uint8 {
 		return mem.Ppu.Vram.Cnt[ppu.I].V
 
 	case 0x247:
-		return mem.WRAM.ReadCNT()
+		return mem.Wram.ReadCNT()
 	case 0x300:
 		return mem.PostFlg.Read(true)
 
@@ -206,7 +206,7 @@ func (b *Bus9) WriteIO(addr uint32, v uint8) {
 	case 0x240, 0x241, 0x242, 0x243, 0x244, 0x245, 0x246, 0x248, 0x249:
 		mem.Ppu.Vram.WriteCnt(addr, v)
 	case 0x247:
-		mem.WRAM.WriteCNT(v)
+		mem.Wram.WriteCNT(v)
 
 	case 0x300:
 		mem.PostFlg.Write(v, true)
@@ -294,7 +294,7 @@ func (b *Bus7) ReadIO(addr uint32) uint8 {
 	case 0x240:
 		return mem.Ppu.Vram.Cnt_7
 	case 0x241:
-		return mem.WRAM.ReadCNT()
+		return mem.Wram.ReadCNT()
 
 	case 0x300:
 		return mem.PostFlg.Read(false)

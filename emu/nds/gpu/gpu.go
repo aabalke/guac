@@ -41,6 +41,5 @@ type Disp3dCnt struct {
 	AlphaTesting           bool
 	AntiAliasing           bool
 	ColorRdlinesOverflow   bool
-	PolygonRamOverflow     bool
 	RearPlaneBitmapEnabled bool
 }

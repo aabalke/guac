@@ -74,7 +74,6 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 	if buf.VertCnt >= MAX_VERT {
 		buf.VertCnt = 0
 		g.Disp3dCnt.v |= 1 << 13
-		g.Disp3dCnt.PolygonRamOverflow = true
 	}
 
 	if t.Format != TEX_NONE {

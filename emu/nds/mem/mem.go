@@ -21,7 +21,7 @@ type Irq interface {
 
 type Mem struct {
 	MainRam [0x40_0000]uint8
-	WRAM    WRAM
+	Wram    WRAM
 	Oam     [0x800]uint8
 
 	Arm7Bios *[]uint8
@@ -84,7 +84,7 @@ func (m *Mem) InitMemory(
 	m.Snd = snd
 
 	// i believe this is default
-	m.WRAM.WriteCNT(3)
+	m.Wram.WriteCNT(3)
 
 	m.BiosProt = 0x1204
 	m.WifiWaitCnt = 0x30

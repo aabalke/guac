@@ -378,6 +378,9 @@ func (ch *Channel) transfer() {
 
 			ch.dma.Cycles(dst, 4, dstSeq)
 			if ch.latched.dstPtr == nil {
+				//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
+				//	fmt.Printf("Dma v=%08X cnt=%04d, src=%08X\n", ch.Value, ch.latched.cnt, src)
+				//}
 				mem.Write32(dst, ch.Value)
 			} else {
 				*(*uint32)(ch.latched.dstPtr) = ch.Value
@@ -448,6 +451,16 @@ func (ch *Channel) transfer() {
 		if ch.latched.cnt < 0 {
 			ch.latched.cnt = 0
 			ch.disable()
+			//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
+			//	fmt.Printf("Complete Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
+			//}
+		} else {
+			//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
+			//	fmt.Printf("Ending   Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
+			//}
+			if ch.dma.IsGXFIFORequesting() {
+				ch.dma.Scheduler.Schedule(ch.StartEvent, 2, nil)
+			}
 		}
 
 		// TODO: is there any other aspects like irq etc that need to be handled separately?
@@ -489,9 +502,6 @@ func (ch *Channel) transfer() {
 	}
 
 	ch.dma.SelectNextChannel(ch.Idx)
-	//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
-	//	fmt.Printf("Ending   Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
-	//}
 }
 
 func (d *Dma) SelectNextChannel(curr int) {

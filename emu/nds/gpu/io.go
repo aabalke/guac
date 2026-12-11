@@ -8,6 +8,8 @@ import (
 )
 
 func (g *Gpu) Read(addr uint32) uint8 {
+	//fmt.Printf("ADDR %04X\n", addr)
+
 	switch {
 	case addr >= 0x330 && addr < 0x340:
 		return uint8(g.GeoEngine.Edge.V[(addr-0x330)/2] >> (addr & 1))
@@ -22,17 +24,15 @@ func (g *Gpu) Read(addr uint32) uint8 {
 		case 0x35A:
 			return uint8(f.Color.A * 0x1F)
 
-		case 0x35C:
-			return uint8(f.Offset)
-
-		case 0x35D:
-			return uint8(f.Offset >> 8)
+		case 0x35C, 0x35D:
+			return uint8(f.Offset >> ((addr & 1) * 8))
 		}
 
 		return 0
 
 	case addr >= 0x620 && addr < 0x630:
 		addr -= 0x620
+
 		return uint8(g.GeoEngine.PosTestData[addr/4] >> ((addr & 3) * 8))
 	case addr >= 0x630 && addr < 0x640:
 		addr -= 0x630
@@ -68,61 +68,27 @@ func (g *Gpu) Read(addr uint32) uint8 {
 
 	switch addr {
 	case 0x60, 0x61:
-		return uint8(g.GeoEngine.Disp3dCnt.v >> ((addr & 1) * 8))
+		v := uint8(g.GeoEngine.Disp3dCnt.v >> ((addr & 1) * 8))
+
+		//if addr == 0x60 {
+		//	fmt.Printf("%04X\n", g.GeoEngine.Disp3dCnt.v)
+		//}
+
+		return v
 	case 0x62, 0x63:
 		return 0
 
-	case 0x600:
-		if g.GeoEngine.TestInView {
-			return 1 << 1
-		}
-		return 0
+	case 0x320:
+		return 46 // rd lines count
 
-	case 0x601:
-		v := uint8(g.GeoEngine.csp) & 0x1F
-		v |= uint8(g.GeoEngine.psp) << 5
+	case 0x600, 0x601, 0x602, 0x603:
+		return uint8(g.gxstat() >> ((addr & 3) * 8))
 
-		if g.GeoEngine.StackOverflow {
-			v |= 1 << 7
-		}
+	case 0x604, 0x605:
+		return uint8(g.GeoEngine.Buffers.bufGeo.PolyCnt >> ((addr & 1) * 8))
 
-		return v
-
-	case 0x602:
-		return uint8(g.GeoEngine.Fifo.Length())
-
-	case 0x603:
-
-		fifoLen := g.GeoEngine.Fifo.Length()
-
-		v := uint8(fifoLen >> 8)
-
-		if underHalf := fifoLen < SIZE_FIFO/2; underHalf {
-			v |= 1 << 1
-		}
-
-		if empty := fifoLen == 0; empty {
-			v |= 1 << 2
-		}
-
-		if g.GeoEngine.Busy {
-			v |= 1 << 3
-		}
-
-		v |= g.GeoEngine.FifoIrq << 5
-		return v
-
-	case 0x604:
-		return uint8(g.GeoEngine.Buffers.bufGeo.PolyCnt)
-
-	case 0x605:
-		return uint8(g.GeoEngine.Buffers.bufGeo.PolyCnt >> 8)
-
-	case 0x606:
-		return uint8(g.GeoEngine.Buffers.bufGeo.VertCnt)
-
-	case 0x607:
-		return uint8(g.GeoEngine.Buffers.bufGeo.VertCnt >> 8)
+	case 0x606, 0x607:
+		return uint8(g.GeoEngine.Buffers.bufGeo.VertCnt >> ((addr & 1) * 8))
 	}
 
 	return 0
@@ -184,57 +150,19 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 	}
 
 	switch addr {
-	case 0x60:
-		g.GeoEngine.Disp3dCnt.TextureMapping = v&(1<<0) != 0
-		g.GeoEngine.Disp3dCnt.HighlightShading = v&(1<<1) != 0
-		g.GeoEngine.Disp3dCnt.AlphaTesting = v&(1<<2) != 0
-
-		g.Render.Context.AlphaBlending = v&(1<<3) != 0
-
-		g.GeoEngine.Disp3dCnt.AntiAliasing = v&(1<<4) != 0
-
-		g.Render.Context.EdgeEnabled = v&(1<<5) != 0
-
-		g.GeoEngine.Fog.AlphaOnly = v&(1<<6) != 0
-		g.GeoEngine.Fog.Enabled = v&(1<<7) != 0
-		g.GeoEngine.Disp3dCnt.v = (g.GeoEngine.Disp3dCnt.v &^ 0xFF) | uint16(v)
-		return
-	case 0x61:
-
-		prevRear := g.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled
-
-		d := &g.GeoEngine.Disp3dCnt
-
-		d.v = (d.v &^ (0x4F << 8)) | (uint16(v&0x4F) << 8)
-
-		g.GeoEngine.Fog.Step = 0x400 >> (v & 0xF)
-		g.GeoEngine.Fog.UpdateBoundaries()
-
-		if v&(1<<4) != 0 {
-			d.ColorRdlinesOverflow = false
-			d.v &^= 1 << 12
-		}
-
-		if v&(1<<5) != 0 {
-			d.PolygonRamOverflow = false
-			d.v &^= 1 << 13
-		}
-
-		d.RearPlaneBitmapEnabled = (v>>6)&1 != 0
-
-		if g.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled && !prevRear {
-			g.RearPlane.Cache()
-		}
+	case 0x60, 0x61:
+		panic("write to disp3dcnt should be done in write16/32")
 
 	case 0x62, 0x63:
 		return
 
-	case 0x602:
+	case 0x601:
 		if errAck := v&0x80 != 0; errAck {
 			g.GeoEngine.StackOverflow = false
 		}
 	case 0x603:
 		g.GeoEngine.FifoIrq = v >> 6
+		g.GeoEngine.doIrq()
 
 	case 0x610:
 		g.Disp1Dot.param = (g.Disp1Dot.param & 0xFF00) | uint16(v)
@@ -244,4 +172,84 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 		g.Disp1Dot.param = (g.Disp1Dot.param & 0xFF) | (uint16(v&0x7F) << 8)
 		g.Disp1Dot.V = float64(g.Disp1Dot.param) / 8
 	}
+}
+
+func (g *Gpu) Write16(addr uint32, v uint16) {
+	if addr == 0x60 {
+		d := &g.GeoEngine.Disp3dCnt
+		d.v = (d.v & 0x3000) | (v & 0x4FFF)
+
+		d.TextureMapping = v&(1<<0) != 0
+		d.HighlightShading = v&(1<<1) != 0
+		d.AlphaTesting = v&(1<<2) != 0
+		g.Render.Context.AlphaBlending = v&(1<<3) != 0
+		d.AntiAliasing = v&(1<<4) != 0
+		g.Render.Context.EdgeEnabled = v&(1<<5) != 0
+
+		g.GeoEngine.Fog.AlphaOnly = v&(1<<6) != 0
+		g.GeoEngine.Fog.Enabled = v&(1<<7) != 0
+		g.GeoEngine.Fog.Step = 0x400 >> ((v >> 8) & 0xF)
+		g.GeoEngine.Fog.UpdateBoundaries()
+
+		if v&(1<<12) != 0 {
+			d.ColorRdlinesOverflow = false
+			d.v &^= 1 << 12
+		}
+
+		if v&(1<<13) != 0 {
+			d.v &^= 1 << 13
+		}
+
+		prevRear := d.RearPlaneBitmapEnabled
+		d.RearPlaneBitmapEnabled = (v>>6)&1 != 0
+		if d.RearPlaneBitmapEnabled && !prevRear {
+			g.RearPlane.Cache()
+		}
+
+		return
+	}
+}
+
+func (g *Gpu) gxstat() uint32 {
+	v := uint32(0)
+
+	if g.GeoEngine.TestCnt > 0 {
+		v |= 1 << 0
+	}
+
+	if g.GeoEngine.TestInView {
+		v |= 1 << 1
+	}
+
+	v |= uint32(g.GeoEngine.csp&0x1F) << 8
+	v |= uint32(g.GeoEngine.psp&1) << 13
+
+	if g.GeoEngine.PushPopCnt > 0 {
+		v |= 1 << 14
+	}
+
+	if g.GeoEngine.StackOverflow {
+		v |= 1 << 15
+	}
+
+	fifoLen := g.GeoEngine.Fifo.Length() & 0x1FF
+
+	v |= uint32(fifoLen) << 16
+
+	if underHalf := fifoLen < SIZE_FIFO/2; underHalf {
+		v |= 1 << 25
+	}
+
+	if empty := fifoLen == 0; empty {
+		v |= 1 << 26
+	}
+
+	if g.GeoEngine.Busy {
+		v |= 1 << 27
+	}
+
+	v |= uint32(g.GeoEngine.FifoIrq) << 30
+
+	//fmt.Printf("GXSTAT %08X\n", v)
+	return v
 }

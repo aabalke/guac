@@ -83,6 +83,8 @@ func MTX_PUSH(g *GeoEngine, _ []uint32) {
 		g.Stacks[3].Mtxs[0] = g.Stacks[3].Curr
 		g.tsp = (g.tsp + 1) & 1
 	}
+
+	g.PushPopCnt--
 }
 
 func MTX_POP(g *GeoEngine, params []uint32) {
@@ -114,6 +116,7 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 	}
 
 	g.UpdateClipMtx = g.Mode != 3
+	g.PushPopCnt--
 }
 
 func MTX_STORE(g *GeoEngine, params []uint32) {
@@ -565,7 +568,6 @@ func addPolygon(g *GeoEngine) {
 		if buf.PolyCnt >= MAX_POLY {
 			buf.PolyCnt = 0
 			g.Disp3dCnt.v |= 1 << 13
-			g.Disp3dCnt.PolygonRamOverflow = true
 		}
 
 	}
@@ -612,6 +614,7 @@ func BOX_TEST(g *GeoEngine, params []uint32) {
 	)
 
 	g.TestInView = frustumPlaneTest(verts)
+	g.TestCnt -= 3
 }
 
 func POS_TEST(g *GeoEngine, params []uint32) {
@@ -629,6 +632,7 @@ func POS_TEST(g *GeoEngine, params []uint32) {
 		utils.FromFloat32(vw.Z, 12),
 		utils.FromFloat32(vw.W, 12),
 	}
+	g.TestCnt -= 2
 }
 
 func VEC_TEST(g *GeoEngine, params []uint32) {
@@ -643,4 +647,5 @@ func VEC_TEST(g *GeoEngine, params []uint32) {
 		utils.FromFloat32To4_12(v.Y),
 		utils.FromFloat32To4_12(v.Z),
 	}
+	g.TestCnt -= 1
 }

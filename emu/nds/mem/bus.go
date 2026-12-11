@@ -32,7 +32,7 @@ func (b *Bus7) Read8(addr uint32) uint32 {
 	case 0x2:
 		return uint32(b.M.MainRam[addr&0x3F_FFFF])
 	case 0x3:
-		return uint32(b.M.WRAM.Read7(addr))
+		return uint32(b.M.Wram.Read7(addr))
 	case 0x4:
 		return uint32(b.ReadIO(addr & 0xFF_FFFF))
 	case 0x6:
@@ -101,7 +101,7 @@ func (b *Bus7) ReadPtr(addr uint32) unsafe.Pointer {
 	case 0x2:
 		return unsafe.Add(unsafe.Pointer(&b.M.MainRam), addr&0x3F_FFFF)
 	case 0x3:
-		return b.M.WRAM.ReadPtr7(addr)
+		return b.M.Wram.ReadPtr7(addr)
 	case 0x6:
 		return b.M.Ppu.Vram.ReadPtr7(addr)
 	default:
@@ -119,7 +119,7 @@ func (b *Bus7) Write8(addr uint32, v uint8) {
 		//clearTempUnimplimented(addr)
 		b.M.MainRam[addr&0x3F_FFFF] = v
 	case 0x3:
-		b.M.WRAM.Write7(addr, v)
+		b.M.Wram.Write7(addr, v)
 	case 0x4:
 		b.WriteIO(addr&0xFF_FFFF, v)
 	case 0x6:
@@ -197,7 +197,7 @@ func (b *Bus7) WritePtr(addr uint32) unsafe.Pointer {
 	case 0x2:
 		return unsafe.Add(unsafe.Pointer(&b.M.MainRam), addr&0x3F_FFFF)
 	case 0x3:
-		return b.M.WRAM.ReadPtr7(addr)
+		return b.M.Wram.ReadPtr7(addr)
 	case 0x6:
 		return b.M.Ppu.Vram.ReadPtr7(addr)
 	default:
@@ -216,7 +216,7 @@ func (b *Bus9) Read8(addr uint32) uint32 {
 	case 0x2:
 		return uint32(b.M.MainRam[addr&0x3F_FFFF])
 	case 0x3:
-		return uint32(b.M.WRAM.Read9(addr))
+		return uint32(b.M.Wram.Read9(addr))
 	case 0x4:
 		return uint32(b.ReadIO(addr & 0xFF_FFFF))
 	case 0x5:
@@ -278,7 +278,7 @@ func (b *Bus9) ReadPtr(addr uint32) unsafe.Pointer {
 	case 0x2:
 		return unsafe.Add(unsafe.Pointer(&b.M.MainRam), addr&0x3F_FFFF)
 	case 0x3:
-		return b.M.WRAM.ReadPtr9(addr)
+		return b.M.Wram.ReadPtr9(addr)
 	case 0x5:
 		return nil
 	case 0x6:
@@ -300,7 +300,7 @@ func (b *Bus9) Write8(addr uint32, v uint8) {
 		//clearTempUnimplimented(addr)
 		b.M.MainRam[addr&0x3F_FFFF] = v
 	case 0x3:
-		b.M.WRAM.Write9(addr, v)
+		b.M.Wram.Write9(addr, v)
 	case 0x4:
 		b.WriteIO(addr&0xFF_FFFF, v)
 	case 0x5:
@@ -332,6 +332,9 @@ func (b *Bus9) Write16(addr uint32, v uint16) {
 		case 0x400_010C, 0x400_010E:
 			b.M.Timers9[3].Write16(addr&3, v)
 			return
+		case 0x400_0060:
+			b.M.Ppu.Gpu.Write16(addr&0xFF_FFFF, v)
+			return
 		}
 	}
 
@@ -351,14 +354,16 @@ func (b *Bus9) Write32(addr, v uint32) {
 
 	if io := addr>>24 == 4; io {
 
-		if geo := addr >= 0x4000440 && addr < 0x40005CC; geo {
-			v := gpu.FifoEntry{Cmd: (addr & 0x1FC) >> 2, Param: v}
-			b.M.Ppu.Gpu.GeoEngine.WriteGX(v)
+		if gxfifo := addr >= 0x400_0400 && addr < 0x4000440; gxfifo {
+			//fmt.Printf("FIFO %08X\n", v)
+			b.M.Ppu.Gpu.GeoEngine.WriteFifo(v)
 			return
 		}
 
-		if gxfifo := addr >= 0x400_0400 && addr < 0x4000440; gxfifo {
-			b.M.Ppu.Gpu.GeoEngine.WriteFifo(v)
+		if geo := addr >= 0x4000440 && addr < 0x40005CC; geo {
+			v := gpu.FifoEntry{Cmd: (addr & 0x1FC) >> 2, Param: v}
+			//fmt.Printf("GEO %02X %08X\n", v.Cmd, v.Param)
+			b.M.Ppu.Gpu.GeoEngine.WriteGX(v)
 			return
 		}
 
@@ -396,7 +401,7 @@ func (b *Bus9) WritePtr(addr uint32) unsafe.Pointer {
 	case 0x2:
 		return unsafe.Add(unsafe.Pointer(&b.M.MainRam), addr&0x3F_FFFF)
 	case 0x3:
-		return b.M.WRAM.ReadPtr9(addr)
+		return b.M.Wram.ReadPtr9(addr)
 	case 0x6:
 		return b.M.Ppu.Vram.ReadPtr9(addr)
 	}
