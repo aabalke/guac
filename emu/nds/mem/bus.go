@@ -237,6 +237,9 @@ func (b *Bus9) Read8(addr uint32) uint32 {
 func (b *Bus9) Read16(addr uint32) uint32 {
 	addr &^= 1
 	if io := addr>>24 == 4; io {
+		if (addr >= 0x400_0320 && addr < 0x400_06A4) || addr == 0x400_0060 {
+			return uint32(b.M.Ppu.Gpu.Read16(addr & 0xFFF))
+		}
 		switch addr {
 		case 0x400_0100, 0x400_0102:
 			return uint32(b.M.Timers9[0].Read16(int(addr & 3)))
@@ -258,19 +261,23 @@ func (b *Bus9) Read16(addr uint32) uint32 {
 
 func (b *Bus9) Read32(addr uint32) uint32 {
 	addr &^= 3
-	switch addr {
-	case 0x410_0000:
-		return b.M.Ipc.ReadFifo(true)
-	case 0x410_0010:
-		return b.M.Cartridge.ReadCmdIn(true)
-	default:
 
-		if ptr := b.ReadPtr(addr); ptr != nil {
-			return binary.LittleEndian.Uint32((*[4]uint8)(ptr)[:])
+	if addr>>24 == 4 {
+		switch {
+		case addr == 0x410_0000:
+			return b.M.Ipc.ReadFifo(true)
+		case addr == 0x410_0010:
+			return b.M.Cartridge.ReadCmdIn(true)
+		case addr >= 0x400_0320 && addr < 0x400_06A4:
+			return b.M.Ppu.Gpu.Read32(addr & 0xFFF)
 		}
-
-		return b.Read16(addr) | (b.Read16(addr+2) << 16)
 	}
+
+	if ptr := b.ReadPtr(addr); ptr != nil {
+		return binary.LittleEndian.Uint32((*[4]uint8)(ptr)[:])
+	}
+
+	return b.Read16(addr) | (b.Read16(addr+2) << 16)
 }
 
 func (b *Bus9) ReadPtr(addr uint32) unsafe.Pointer {

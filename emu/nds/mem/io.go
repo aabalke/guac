@@ -17,7 +17,7 @@ func (b *Bus9) ReadIO(addr uint32) uint8 {
 		addr -= 0xB0
 		return mem.dma9.Chs[addr/12].Read(addr % 12)
 	case (addr >= 0x320 && addr < 0x6A3) || (addr&^1 == 0x60):
-		return mem.Ppu.Gpu.Read(addr)
+		return mem.Ppu.Gpu.Read8(addr)
 
 	case addr >= 0x100 && addr < 0x110:
 		addr -= 0x100
