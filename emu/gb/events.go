@@ -68,7 +68,6 @@ func (gb *GameBoy) eventScanlineEnd(late int64, arg any) {
 	}
 
 	ly := &gb.MemoryBus.IO[LY]
-
 	*ly++
 
 	if *ly == 154 {

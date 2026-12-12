@@ -20,7 +20,7 @@ func (p *ColorPalette) Init() {
 func (p *ColorPalette) update(idx uint8) {
 	clr := binary.LittleEndian.Uint16(p.Palette[idx&^1:])
 
-	p.Unpacked[idx>>1] = (uint32(clrLut[clr&0x1F]) |
+	p.Unpacked[idx/2] = (uint32(clrLut[clr&0x1F]) |
 		uint32(clrLut[(clr>>5)&0x1F])<<8 |
 		uint32(clrLut[(clr>>10)&0x1F]<<16)) |
 		(0xFF << 24)

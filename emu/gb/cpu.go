@@ -85,10 +85,10 @@ func (f *Flags) Get() uint8 {
 }
 
 func (f *Flags) Set(v uint8) {
-	f.Z = (v>>7)&1 != 0
-	f.S = (v>>6)&1 != 0
-	f.H = (v>>5)&1 != 0
-	f.C = (v>>4)&1 != 0
+	f.Z = v&(1<<7) != 0
+	f.S = v&(1<<6) != 0
+	f.H = v&(1<<5) != 0
+	f.C = v&(1<<4) != 0
 }
 
 func NewCpu() *Cpu {

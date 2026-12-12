@@ -13,19 +13,14 @@ func HexToColor(h string) color.Color {
 
 	u, err := strconv.ParseUint(h, 16, 0)
 	if err != nil {
-		return color.NRGBA{
-			R: uint8(0),
-			G: uint8(0),
-			B: uint8(0),
-			A: uint8(255),
-		}
+		return color.NRGBA{R: 0, G: 0, B: 0, A: 0xFF}
 	}
 
 	return color.NRGBA{
 		R: uint8(u >> 16),
 		G: uint8(u >> 8),
 		B: uint8(u),
-		A: uint8(255),
+		A: 0xFF,
 	}
 }
 

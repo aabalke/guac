@@ -3,8 +3,8 @@ package gpu
 import "github.com/aabalke/guac/emu/nds/gpu/rast"
 
 const (
-	MAX_VERT = 6144 //* 3
-	MAX_POLY = 2048 //* 3
+	MAX_VERT = 6144
+	MAX_POLY = 2048
 )
 
 type Buffers struct {

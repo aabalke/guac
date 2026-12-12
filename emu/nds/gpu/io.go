@@ -161,6 +161,8 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 	case addr == 0x601:
 		if errAck := v&0x80 != 0; errAck {
 			g.GeoEngine.StackOverflow = false
+			g.GeoEngine.psp = 0
+			g.GeoEngine.tsp = 0
 		}
 	case addr == 0x603:
 		g.GeoEngine.FifoIrq = v >> 6
