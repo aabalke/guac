@@ -54,7 +54,7 @@ func (r *Render) ResetRasterizer() {
 
 	r.Context.EdgeClearId = r.RearPlane.Id
 
-	if bitmap := r.Gpu.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled; bitmap {
+	if bitmap := r.Gpu.GeoEngine.Disp3dCnt&DISP_REARBITMAP != 0; bitmap {
 		r.Context.ClearDepth = r.RearPlane.ClearDepth
 		r.Context.ClearBuffers(
 			rast.Transparent,

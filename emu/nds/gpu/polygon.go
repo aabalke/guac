@@ -65,7 +65,7 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 		NdsTexture: &rast.Texture{
 			Mode:        g.ActivePoly.Mode,
 			ToonTbl:     &g.ToonTbl,
-			IsHighlight: g.Disp3dCnt.HighlightShading,
+			IsHighlight: g.Disp3dCnt&DISP_HIGHLIGHT != 0,
 		},
 	}
 
@@ -73,10 +73,10 @@ func buildVertex(g *GeoEngine, x, y, z float32) {
 
 	if buf.VertCnt >= MAX_VERT {
 		buf.VertCnt = 0
-		g.Disp3dCnt.v |= 1 << 13
+		g.Disp3dCnt |= 1 << 13
 	}
 
-	if t.Format != TEX_NONE {
+	if t.Format != TEX_NONE && g.Disp3dCnt&DISP_TEXTURE != 0 {
 		v.NdsTexture.Width = int(t.SizeS)
 		v.NdsTexture.Height = int(t.SizeT)
 		v.NdsTexture.RepeatS = t.RepeatS

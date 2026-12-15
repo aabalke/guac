@@ -18,7 +18,7 @@ func (g *Gpu) Read8(addr uint32) uint8 {
 func (g *Gpu) Read16(addr uint32) uint16 {
 	switch addr {
 	case 0x60:
-		return uint16(g.GeoEngine.Disp3dCnt.v >> (((addr & 2) >> 1) * 16))
+		return g.GeoEngine.Disp3dCnt
 	case 0x320:
 		return 46 // rd line count
 	case 0x600, 0x602:
@@ -37,6 +37,7 @@ func (g *Gpu) Read16(addr uint32) uint16 {
 func (g *Gpu) Read32(addr uint32) uint32 {
 	switch {
 	case addr == 0x60:
+		return uint32(g.GeoEngine.Disp3dCnt)
 	case addr == 0x600:
 		return g.gxstat()
 
@@ -179,14 +180,12 @@ func (g *Gpu) Write(addr uint32, v uint8) {
 
 func (g *Gpu) Write16(addr uint32, v uint16) {
 	if addr == 0x60 {
-		d := &g.GeoEngine.Disp3dCnt
-		d.v = (d.v & 0x3000) | (v & 0x4FFF)
 
-		d.TextureMapping = v&(1<<0) != 0
-		d.HighlightShading = v&(1<<1) != 0
-		d.AlphaTesting = v&(1<<2) != 0
+		prevRear := g.GeoEngine.Disp3dCnt&DISP_REARBITMAP != 0
+		g.GeoEngine.Disp3dCnt &= 0x3000
+		g.GeoEngine.Disp3dCnt |= v & 0x4FFF
+
 		g.Render.Context.AlphaBlending = v&(1<<3) != 0
-		d.AntiAliasing = v&(1<<4) != 0
 		g.Render.Context.EdgeEnabled = v&(1<<5) != 0
 
 		g.GeoEngine.Fog.AlphaOnly = v&(1<<6) != 0
@@ -195,17 +194,14 @@ func (g *Gpu) Write16(addr uint32, v uint16) {
 		g.GeoEngine.Fog.UpdateBoundaries()
 
 		if v&(1<<12) != 0 {
-			d.ColorRdlinesOverflow = false
-			d.v &^= 1 << 12
+			g.GeoEngine.Disp3dCnt &^= 1 << 12
 		}
 
 		if v&(1<<13) != 0 {
-			d.v &^= 1 << 13
+			g.GeoEngine.Disp3dCnt &^= 1 << 13
 		}
 
-		prevRear := d.RearPlaneBitmapEnabled
-		d.RearPlaneBitmapEnabled = v&(1<<14) != 0
-		if d.RearPlaneBitmapEnabled && !prevRear {
+		if g.GeoEngine.Disp3dCnt&DISP_REARBITMAP != 0 && !prevRear {
 			g.RearPlane.Cache()
 		}
 

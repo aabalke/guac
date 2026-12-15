@@ -34,12 +34,8 @@ func NewGpu(gxIrq func(bool), doDmas func()) *Gpu {
 	return g
 }
 
-type Disp3dCnt struct {
-	v                      uint16
-	TextureMapping         bool
-	HighlightShading       bool
-	AlphaTesting           bool
-	AntiAliasing           bool
-	ColorRdlinesOverflow   bool
-	RearPlaneBitmapEnabled bool
-}
+const (
+	DISP_TEXTURE    = 1 << 0
+	DISP_HIGHLIGHT  = 1 << 1
+	DISP_REARBITMAP = 1 << 14
+)

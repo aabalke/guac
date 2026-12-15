@@ -76,7 +76,7 @@ func MTX_PUSH(g *GeoEngine, _ []uint32) {
 		g.csp = (g.csp + 1) & 63
 
 	case 3:
-		if g.csp > 0 {
+		if g.tsp > 0 {
 			g.StackOverflow = true
 		}
 
@@ -91,7 +91,7 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 	defer g.tick(36)
 	switch g.Mode {
 	case 0:
-		if g.csp == 0 {
+		if g.psp == 0 {
 			g.StackOverflow = true
 		}
 		g.Stacks[0].Curr = g.Stacks[0].Mtxs[0]
@@ -100,7 +100,7 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 	case 1, 2:
 
 		g.csp = int(uint8(int8(g.csp)-(int8(params[0]<<2)>>2)) & 63)
-		if g.csp > 30 {
+		if g.csp > 30 { // TODO: is this proper behavior?
 			g.StackOverflow = true
 		}
 
@@ -108,7 +108,7 @@ func MTX_POP(g *GeoEngine, params []uint32) {
 		g.Stacks[2].Curr = g.Stacks[2].Mtxs[g.csp&31]
 
 	default:
-		if g.csp == 0 {
+		if g.tsp == 0 {
 			g.StackOverflow = true
 		}
 		g.Stacks[3].Curr = g.Stacks[3].Mtxs[0]
@@ -567,7 +567,7 @@ func addPolygon(g *GeoEngine) {
 
 		if buf.PolyCnt >= MAX_POLY {
 			buf.PolyCnt = 0
-			g.Disp3dCnt.v |= 1 << 13
+			g.Disp3dCnt |= 1 << 13
 		}
 
 	}

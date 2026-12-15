@@ -2,6 +2,7 @@ package nds
 
 import (
 	"github.com/aabalke/guac/config"
+	"github.com/aabalke/guac/emu/nds/gpu"
 	"github.com/aabalke/guac/emu/nds/mem/dma"
 	"github.com/aabalke/guac/emu/scheduler"
 )
@@ -72,7 +73,7 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.ppu.EngineB.Backgrounds[2].BgAffineReset()
 		nds.ppu.EngineB.Backgrounds[3].BgAffineReset()
 
-		if nds.ppu.Gpu.GeoEngine.Disp3dCnt.RearPlaneBitmapEnabled {
+		if nds.ppu.Gpu.GeoEngine.Disp3dCnt&gpu.DISP_REARBITMAP != 0 {
 			nds.ppu.Gpu.RearPlane.Cache()
 		}
 	case SCREEN_HEIGHT:

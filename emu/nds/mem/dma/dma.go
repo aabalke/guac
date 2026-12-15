@@ -139,7 +139,7 @@ func (ch *Channel) Read(addr uint32) uint8 {
 func (ch *Channel) Write(addr uint32, v uint8) {
 	switch addr {
 	case 0, 1, 2:
-		ch.Src = (ch.Src &^ (0xFF << (addr << 3))) | (uint32(v) << (addr << 3))
+		ch.Src = (ch.Src &^ (0xFF << (addr * 8))) | (uint32(v) << (addr * 8))
 
 	case 3:
 
@@ -154,7 +154,7 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 
 		addr -= 4
 
-		ch.Dst = (ch.Dst &^ (0xFF << (addr << 3))) | (uint32(v) << (addr << 3))
+		ch.Dst = (ch.Dst &^ (0xFF << (addr * 8))) | (uint32(v) << (addr * 8))
 
 	case 7:
 
@@ -239,12 +239,10 @@ func (ch *Channel) Write(addr uint32, v uint8) {
 				}
 			}
 
-			if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && cnt > 112 {
-				ch.latched.remaining = cnt
+			ch.latched.remaining = cnt
 
-				if cnt > 112 {
-					cnt = 112
-				}
+			if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && cnt > 112 {
+				cnt = 112
 			}
 
 			ch.latched.src = src
@@ -379,7 +377,7 @@ func (ch *Channel) transfer() {
 			ch.dma.Cycles(dst, 4, dstSeq)
 			if ch.latched.dstPtr == nil {
 				//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
-				//	fmt.Printf("Dma v=%08X cnt=%04d, src=%08X\n", ch.Value, ch.latched.cnt, src)
+				//	fmt.Printf("Dma v=%08X cnt=%04d rem=%04d, src=%08X sch=%08X\n", ch.Value, ch.latched.cnt, ch.latched.remaining, src, debug.Vi64[0])
 				//}
 				mem.Write32(dst, ch.Value)
 			} else {
@@ -435,6 +433,7 @@ func (ch *Channel) transfer() {
 		}
 
 		ch.latched.cnt--
+		ch.latched.remaining--
 	}
 
 	ch.dma.Runnable &^= 1 << ch.Idx
@@ -444,11 +443,10 @@ func (ch *Channel) transfer() {
 	}
 
 	switch {
-	case ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO && ch.Cnt > 112:
-		ch.latched.remaining -= 112
+	case ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO:
 		ch.latched.cnt = min(ch.latched.remaining, 112)
 
-		if ch.latched.cnt < 0 {
+		if ch.latched.cnt <= 0 {
 			ch.latched.cnt = 0
 			ch.disable()
 			//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {

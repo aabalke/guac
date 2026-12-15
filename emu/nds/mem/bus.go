@@ -362,7 +362,7 @@ func (b *Bus9) Write32(addr, v uint32) {
 	if io := addr>>24 == 4; io {
 
 		if gxfifo := addr >= 0x400_0400 && addr < 0x4000440; gxfifo {
-			//fmt.Printf("FIFO %08X\n", v)
+
 			b.M.Ppu.Gpu.GeoEngine.WriteFifo(v)
 			return
 		}

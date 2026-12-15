@@ -3,6 +3,7 @@ package gpu
 import (
 	"fmt"
 
+	"github.com/aabalke/guac/common/debug"
 	"github.com/aabalke/guac/emu/nds/gpu/rast"
 )
 
@@ -29,7 +30,7 @@ type GeoEngine struct {
 	Buffers           *Buffers
 	Fifo, Pipe, Flood *Queue
 	Viewport          struct{ X1, Y1, X2, Y2 uint8 }
-	Disp3dCnt         Disp3dCnt
+	Disp3dCnt         uint16
 
 	Lights [4]struct {
 		Vector rast.Vector
@@ -295,10 +296,10 @@ func (g *GeoEngine) Execute(v FifoEntry) {
 		return
 	}
 
-	//fmt.Printf("Executing %02X\n", v.Cmd)
+	//fmt.Printf("Executing %02X PIPE %08X FIFO %08X\n\n", v.Cmd, g.Pipe.buf[:g.Pipe.Length()], g.Fifo.buf[:g.Fifo.Length()])
 
 	if commands[v.Cmd] == nil {
-		panic(fmt.Sprintf("UNKNOWN CMD GX %02X\n", v.Cmd))
+		panic(fmt.Sprintf("UNKNOWN CMD GX %02X Sch %16X\n", v.Cmd, debug.Vi64[0]))
 	}
 
 	commands[v.Cmd](g, g.params[:g.paramCnt])
