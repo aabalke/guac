@@ -305,7 +305,8 @@ func (j *Jit) EmitThumbAlu(op uint16) {
 		j.Movl(gojit.Ebx, gojit.R10d)
 
 		j.Movl(gojit.Imm(1), gojit.Ebx)
-		j.CallFunc(idleMul)
+		panic("need to properly setup mul idle")
+		//j.CallFunc(idleMul)
 
 		j.Movl(gojit.Eax, gojit.Ebx)
 		j.Mov(JIT, gojit.Rax)

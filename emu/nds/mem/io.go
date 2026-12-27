@@ -55,7 +55,7 @@ func (b *Bus9) ReadIO(addr uint32) uint8 {
 		return mem.Ppu.EngineB.MasterBright.Read(1)
 
 	case 0x180, 0x181:
-		return mem.Ipc.ReadSync(uint8(addr&1), true)
+		return mem.Ipc.Sync.Read9(uint8(addr & 1))
 	case 0x184, 0x185, 0x186, 0x187:
 		return mem.Ipc.ReadCnt(uint8(addr&3), true)
 	case 0x1A0:
@@ -165,8 +165,10 @@ func (b *Bus9) WriteIO(addr uint32, v uint8) {
 	case 0x184, 0x185, 0x186, 0x187:
 		mem.Ipc.WriteCnt(v, uint8(addr&3), true)
 
-	case 0x180, 0x181:
-		mem.Ipc.WriteSync(v, uint8(addr&1), true)
+	case 0x180:
+		mem.Ipc.Sync.Write9Lo(v)
+	case 0x181:
+		mem.Ipc.Sync.Write9Hi(v)
 
 	case 0x1A0:
 		mem.Cartridge.WriteAuxSpi(v, 0, true)
@@ -264,7 +266,8 @@ func (b *Bus7) ReadIO(addr uint32) uint8 {
 		return 0
 
 	case 0x180, 0x181:
-		return mem.Ipc.ReadSync(uint8(addr&1), false)
+		return mem.Ipc.Sync.Read7(uint8(addr & 1))
+
 	case 0x184, 0x185, 0x186, 0x187:
 		return mem.Ipc.ReadCnt(uint8(addr&3), false)
 	case 0x1A0:
@@ -364,8 +367,11 @@ func (b *Bus7) WriteIO(addr uint32, v uint8) {
 	case 0x139, 0x13A, 0x13B:
 		return
 
-	case 0x180, 0x181:
-		mem.Ipc.WriteSync(v, uint8(addr&1), false)
+	case 0x180:
+		mem.Ipc.Sync.Write7Lo(v)
+	case 0x181:
+		mem.Ipc.Sync.Write7Hi(v)
+
 	case 0x184, 0x185, 0x186, 0x187:
 		mem.Ipc.WriteCnt(v, uint8(addr&3), false)
 	case 0x1A0, 0x1A1:

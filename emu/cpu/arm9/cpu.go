@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"reflect"
 	"unsafe"
 
 	"github.com/aabalke/gojit"
+	"github.com/aabalke/guac/common/debug"
 	"github.com/aabalke/guac/emu/cpu/arm7"
 	"github.com/aabalke/queso"
 	"golang.org/x/exp/constraints"
@@ -34,6 +36,10 @@ type Cpu struct {
 	DataCycles    int64
 	IdleCycles    int64
 	CyclesPerInst int64
+
+	OpAddr [2]uint32
+
+	Printer func() string
 }
 
 func NewCpu(m arm7.Mem, jitConfig arm7.JitConfig, idle, tick func(int64), cycles func(addr, width, seq uint32, inst bool), setCyclesPerInst func(addr uint32)) *Cpu {
@@ -44,6 +50,8 @@ func NewCpu(m arm7.Mem, jitConfig arm7.JitConfig, idle, tick func(int64), cycles
 		setCyclesPerInst: setCyclesPerInst,
 		tick:             tick,
 	}
+
+	c.IsArm9 = true
 
 	c.Isa = queso.Isa{
 		Arch:            queso.ARMv5TE,
@@ -127,6 +135,8 @@ func GetCpuPtrs(cpu *Cpu) arm7.CpuPtrs {
 func (c *Cpu) Step() {
 	if c.IrqLine {
 
+		//panic(fmt.Sprintf("irqline9 %d", cnt))
+
 		c.Halted = false
 
 		if !c.Reg.CPSR.I {
@@ -137,8 +147,11 @@ func (c *Cpu) Step() {
 
 	inst := c.Op[0]
 
+	p1(inst, c.OpAddr[0])
+
 	c.Seq = arm7.SEQ
 	c.Op[0] = c.Op[1]
+	c.OpAddr[0] = c.OpAddr[1]
 
 	w := uint32(4)
 	if c.Reg.CPSR.T {
@@ -166,7 +179,7 @@ func (c *Cpu) Step() {
 		c.Op[1] = *(*uint32)(c.PcPtr) & mask
 	}
 
-	//fmt.Printf("PC %08X OP %08X %s\n", c.Reg.R[15], inst, c.DecodeOp(inst, w == 2))
+	c.OpAddr[1] = c.Reg.R[PC]
 
 	if w == 4 {
 		c.DecodeArm(inst)
@@ -184,7 +197,55 @@ func (c *Cpu) Step() {
 	}
 
 	c.tick(max(c.InstCycles, c.DataCycles) + c.IdleCycles)
+
+	p2(c)
+
 	c.InstCycles, c.DataCycles, c.IdleCycles = 0, 0, 0
+}
+
+// var cnt, mask, min_cnt, max_cnt = 0, 0, 3758900, min_cnt + 100
+var cnt, mask, min_cnt, max_cnt = 0, 0, math.MaxUint32, min_cnt + 100
+
+const isPrinting = true
+
+func p1(inst, addr uint32) {
+	if !isPrinting {
+		return
+	}
+	if cnt < min_cnt {
+		return
+	}
+
+	if cnt&mask != 0 {
+		return
+	}
+
+	fmt.Printf("%08d,%08X,%08X,", cnt, addr, inst)
+}
+
+func p2(c *Cpu) {
+	if !isPrinting {
+		return
+	}
+	defer func() {
+		if cnt >= max_cnt {
+			os.Exit(0)
+		}
+		cnt++
+	}()
+
+	debug.B[0] = cnt >= min_cnt
+
+	if cnt < min_cnt {
+		return
+	}
+
+	if cnt&mask != 0 {
+		return
+	}
+
+	//fmt.Printf("%02d,%02d,%02d,%08d\n", c.InstCycles, c.DataCycles, c.IdleCycles, c.Timestamp)
+	fmt.Printf("%02d,%02d,%02d,%08d,%s\n", c.InstCycles, c.DataCycles, c.IdleCycles, c.Timestamp, c.Printer())
 }
 
 func (c *Cpu) ReloadPipe() {
@@ -195,18 +256,18 @@ func (c *Cpu) ReloadPipe() {
 
 	pc := c.Reg.R[PC] &^ (w - 1)
 
+	//fmt.Printf("Reload Pipe at PC %08X\n", pc)
+
 	bus := c.Mem
 	if c.Itcm.Readable(pc, w) {
 		bus = c.Itcm
-		c.Cycles(pc, w, 0, true)
 	} else {
 		c.setCyclesPerInst(pc)
+	}
 
-		c.Cycles(pc, w, 0, true) // pc + 0
-
-		if w == 4 || pc&2 != 0 {
-			c.Cycles(pc, w, 0, true) // pc + 2 or pc + 4
-		}
+	c.Cycles(pc, w, 0, true)
+	if w == 4 || pc&2 != 0 {
+		c.Cycles(pc, w, 0, true) // pc + 2 or pc + 4
 	}
 
 	c.PcPtr = bus.ReadPtr(pc)
@@ -227,6 +288,9 @@ func (c *Cpu) ReloadPipe() {
 		c.Op[1] = *(*uint32)(c.PcPtr) & mask
 		c.PcPtr = unsafe.Add(c.PcPtr, w)
 	}
+
+	c.OpAddr[0] = pc
+	c.OpAddr[1] = pc + w
 
 	c.Reg.R[PC] += w * 2
 	c.Seq = arm7.SEQ

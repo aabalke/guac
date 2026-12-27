@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/aabalke/gojit"
+	"github.com/aabalke/guac/common/debug"
 	"github.com/aabalke/queso"
 	"golang.org/x/exp/constraints"
 )
@@ -30,6 +31,12 @@ type Cpu struct {
 	LowVector    bool
 	Timestamp    int64
 	Leftover     int64
+
+	IsArm9 bool
+
+	OpAddr [2]uint32
+
+	Printer func() string
 }
 
 type Mem interface {
@@ -314,7 +321,11 @@ func (c *Cpu) DoIrq() {
 }
 
 func (c *Cpu) Step() {
+	p1(c.Op[0], c.OpAddr[0])
+
 	if c.IrqLine {
+
+		//panic("irq7")
 
 		c.Halted = false
 
@@ -329,6 +340,7 @@ func (c *Cpu) Step() {
 	seq := c.Seq
 	c.Seq = SEQ
 	c.Op[0] = c.Op[1]
+	c.OpAddr[0] = c.OpAddr[1]
 
 	w := uint32(4)
 	if c.Reg.CPSR.T {
@@ -348,6 +360,8 @@ func (c *Cpu) Step() {
 		mask := uint32(0xFFFF_FFFF >> ((w & 2) * 8))
 		c.Op[1] = *(*uint32)(c.PcPtr) & mask
 	}
+
+	c.OpAddr[1] = c.Reg.R[PC]
 
 	//fmt.Printf("PC %08X OP %08X %s\n", c.Reg.R[15], inst, c.DecodeOp(inst, w == 2))
 
@@ -379,6 +393,58 @@ func (c *Cpu) Step() {
 			}
 		}
 	}
+
+	p2(c)
+}
+
+// var cnt, mask, min_cnt, max_cnt = 0, 0x0, 334280, min_cnt + 25
+// var cnt, mask, min_cnt, max_cnt = 0, 0x0, 327980, min_cnt + 1_000
+// var cnt, mask, min_cnt, max_cnt = 0, 0x0, 0, min_cnt + 1_000_000
+// var cnt, mask, min_cnt, max_cnt = 0, 0xFF, 0, min_cnt + 10_000_000
+var cnt, mask, min_cnt, max_cnt = 0, 0, 333_000, min_cnt + 10000
+
+const isPrinting = !true
+
+func p1(inst, addr uint32) {
+	if !isPrinting {
+		return
+	}
+
+	debug.B[2] = cnt >= min_cnt
+
+	if cnt < min_cnt {
+		return
+	}
+
+	if cnt&mask != 0 {
+		return
+	}
+
+	fmt.Printf("%08d,%08X,%08X,", cnt, addr, inst)
+}
+
+func p2(c *Cpu) {
+	if !isPrinting {
+		return
+	}
+	defer func() {
+		if cnt >= max_cnt {
+			os.Exit(0)
+		}
+		cnt++
+
+		//debug.B[1] = cnt >= 1034
+	}()
+
+	if cnt < min_cnt {
+		return
+	}
+
+	if cnt&mask != 0 {
+		return
+	}
+
+	fmt.Printf("%08d,%s\n", c.Timestamp, c.Printer())
 }
 
 func (c *Cpu) ReloadPipe() {
@@ -405,6 +471,9 @@ func (c *Cpu) ReloadPipe() {
 		c.PcPtr = unsafe.Add(c.PcPtr, w)
 	}
 
+	c.OpAddr[0] = pc
+	c.OpAddr[1] = pc + w
+
 	c.Reg.R[PC] += w * 2
 	c.Seq = SEQ
 	c.Reload = false
@@ -422,6 +491,8 @@ func (c *Cpu) ReloadPipe() {
 }
 
 func (c *Cpu) ReloadPipeSpecial() {
+	panic("reload pipe special, seems to cause 3x the cycles")
+
 	w := uint32(4)
 	if c.Reg.CPSR.T {
 		w = 2
@@ -444,6 +515,9 @@ func (c *Cpu) ReloadPipeSpecial() {
 		c.Op[1] = *(*uint32)(c.PcPtr) & mask
 		c.PcPtr = unsafe.Add(c.PcPtr, w)
 	}
+
+	c.OpAddr[0] = pc
+	c.OpAddr[1] = pc + w
 
 	c.Reg.R[PC] += w * 2
 	c.Seq = SEQ
@@ -483,7 +557,11 @@ func (c *Cpu) ReadPtr(addr uint32) unsafe.Pointer  { panic("not possible") }
 func (c *Cpu) WritePtr(addr uint32) unsafe.Pointer { panic("not possible") }
 
 //go:nosplit
-func idleMul(rs uint32, sign bool) int64 {
+func (c *Cpu) idleMul(rs uint32, sign bool) int64 {
+	if c.IsArm9 {
+		return 3
+	}
+
 	cycles := int64(1)
 	mask := uint32(0xFFFFFF00)
 	for {

@@ -37,9 +37,7 @@ type Irq struct {
 }
 
 func NewIrq(s *scheduler.Scheduler, irqLine *bool) *Irq {
-	return &Irq{
-		irq.NewIrq(s, irqLine),
-	}
+	return &Irq{irq.NewIrq(s, irqLine)}
 }
 
 func (i *Irq) Read(addr uint32) uint8 {

@@ -67,86 +67,59 @@ func (nds *Nds) SetCyclesPerInst(addr uint32) {
 	c.CyclesPerInst = cycles
 }
 
-func (nds *Nds) Idle9(cycles int64) {
-	if nds.dma9.IsRunning() {
-		nds.dma9.CheckDmas()
-	}
+func getDmaCycles(src, dst, w, seq uint32, cycles func(addr, w, seq uint32, inst bool) uint32, srcOffset, dstOffset int) int64 {
+	srcRegion, dstRegion := src>>24, dst>>24
 
-	c := nds.arm9
-	// idle 9 is provided as 66mhz cycles
-	c.IdleCycles += int64(cycles)
-}
+	switch {
+	case srcRegion == 2:
 
-func (nds *Nds) Cycles9(addr, width, seq uint32, inst bool) {
-	if nds.dma9.IsRunning() {
-		nds.dma9.CheckDmas()
-	}
-
-	c := nds.arm9
-
-	if inst {
-		if c.Itcm.Readable(addr, width) {
-			c.InstCycles++
-		} else {
-			c.InstCycles += c.CyclesPerInst
+		if dstRegion == 2 {
+			if w == 4 {
+				return 18 * 2
+			}
+			return 16 * 2
 		}
-		return
-	}
 
-	// >> 12 4KB pages, uint64 bitmask, 1bit per 4kb page
-	idx := (addr >> 12) / 64
-	bit := (addr >> 12) & 63
-
-	if c.Cp15.ProtectionUnit.DataCache.Pages[idx]&(1<<bit) != 0 {
-
-		if seq == arm7.SEQ {
-			c.DataCycles++
-		} else {
-			c.DataCycles += 3 // this is rough estimate
+		if notLookAhead := srcOffset <= 0; notLookAhead {
+			return int64((7 * 2) + cycles(src, w, seq, false))
 		}
-		return
-	}
 
-	region := addr >> 24
-	cycles := int64(nds.Timings9[region][((width>>2)<<1)|seq]) << 1
-
-	if penalty := region != 2 && seq == arm7.NONSEQ; penalty {
-		cycles += 6
-	}
-
-	c.DataCycles += cycles
-}
-
-func (nds *Nds) CyclesDma9(addr, width, seq uint32) {
-	c := nds.arm9
-
-	// >> 12 4KB pages, uint64 bitmask, 1bit per 4kb page
-	idx := (addr >> 12) / 64
-	bit := (addr >> 12) & 63
-
-	if c.Cp15.ProtectionUnit.DataCache.Pages[idx]&(1<<bit) != 0 {
-
-		if seq == arm7.SEQ {
-			nds.Tick9(1)
-		} else {
-			nds.Tick9(3)
+		switch {
+		case seq == 0 && w == 2:
+			return 7 * 2
+		case seq == 0:
+			return 9 * 2
+		case w == 2:
+			return 2 * 2
+		default:
+			return 3 * 2
 		}
-		return
+
+	case dstRegion == 2:
+
+		if notLookAhead := dstOffset <= 0; notLookAhead {
+			return int64((7 * 2) + cycles(src, w, seq, false))
+		}
+
+		switch {
+		case seq == 0 && w == 2:
+			return 8 * 2
+		case seq == 0:
+			return 9 * 2
+		case w == 2:
+			return 2 * 2
+		default:
+			return 3 * 2
+		}
+
+	case srcRegion == dstRegion:
+		return int64(cycles(src, w, arm7.NONSEQ, false) + cycles(dst, w, arm7.NONSEQ, false) + (1 * 2))
+	default:
+		return int64(cycles(src, w, seq, false) + cycles(dst, w, seq, false))
 	}
-
-	region := addr >> 24
-	cycles := int64(nds.Timings9[region][((width>>2)<<1)|seq]) << 1
-
-	if penalty := region != 2 && seq == arm7.NONSEQ; penalty {
-		cycles += 6
-	}
-
-	nds.Tick9(cycles)
 }
 
-func (nds *Nds) CyclesDma7(addr, width, seq uint32) {
-	nds.Tick7(1)
-}
+/* ARM9 */
 
 func (nds *Nds) Tick9(cycles int64) {
 	// in 66mhz cycles
@@ -178,6 +151,65 @@ func (nds *Nds) Tick9(cycles int64) {
 	nds.Scheduler.Add(cycles >> 1)
 }
 
+func (nds *Nds) Idle9(cycles int64) {
+	if nds.dma9.IsRunning() {
+		nds.dma9.CheckDmas()
+	}
+
+	// idle 9 is provided as 66mhz cycles
+	nds.arm9.IdleCycles += int64(cycles)
+}
+
+func (nds *Nds) Cycles9(addr, width, seq uint32, inst bool) {
+	if nds.dma9.IsRunning() {
+		nds.dma9.CheckDmas()
+	}
+
+	if inst {
+		if c := nds.arm9; c.Itcm.Readable(addr, width) {
+			c.InstCycles++
+		} else {
+			c.InstCycles += c.CyclesPerInst
+		}
+		return
+	}
+
+	nds.arm9.DataCycles += int64(nds.Cycles9Count(addr, width, seq, inst))
+}
+
+func (nds *Nds) Cycles9Count(addr, width, seq uint32, inst bool) uint32 {
+	// >> 12 4KB pages, uint64 bitmask, 1bit per 4kb page
+	idx := (addr >> 12) / 64
+	bit := (addr >> 12) & 63
+
+	if nds.arm9.Cp15.ProtectionUnit.DataCache.Pages[idx]&(1<<bit) != 0 {
+		if seq == arm7.SEQ {
+			return 1
+		} else {
+			return 3
+		}
+	}
+
+	region := addr >> 24
+	cycles := uint32(nds.Timings9[region][((width>>2)<<1)|seq]) * 2
+
+	if penalty := region != 2 && seq == arm7.NONSEQ; penalty {
+		cycles += 6
+	}
+
+	return cycles
+}
+
+func (nds *Nds) CyclesDma9(src, dst, width, seq uint32, srcOffset, dstOffset int) {
+	c := getDmaCycles(src, dst, width, seq, func(addr, w, seq uint32, inst bool) uint32 {
+		return uint32(nds.Timings9[addr>>24][((w>>2)<<1)|seq]) * 2
+	}, srcOffset, dstOffset)
+
+	nds.Tick9(c)
+}
+
+/* ARM7 */
+
 func (nds *Nds) Tick7(cycles int64) {
 	// int 33mhz cycles
 	nds.arm7.Timestamp += cycles
@@ -196,13 +228,20 @@ func (nds *Nds) Cycles7(addr, width, seq uint32, inst bool) {
 		nds.dma7.CheckDmas()
 	}
 
-	region := addr >> 24
+	nds.Tick7(int64(nds.Cycles7Count(addr, width, seq, inst)))
+}
 
-	cycles := int64(nds.Timings7[region][((width>>2)<<1)|seq])
+func (nds *Nds) Cycles7Count(addr, width, seq uint32, inst bool) uint32 {
+	region := addr >> 24
+	cycles := uint32(nds.Timings7[region][((width>>2)<<1)|seq])
 
 	if !inst && region == 0x2 {
 		cycles++
 	}
 
-	nds.Tick7(cycles)
+	return cycles
+}
+
+func (nds *Nds) CyclesDma7(src, dst, width, seq uint32, srcOffset, dstOffset int) {
+	nds.Tick7(getDmaCycles(src, dst, width, seq, nds.Cycles7Count, srcOffset, dstOffset))
 }

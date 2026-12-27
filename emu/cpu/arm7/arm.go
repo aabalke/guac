@@ -420,7 +420,7 @@ func (c *Cpu) Mul(op uint32) {
 
 		res := r[rm] * r[rs]
 
-		c.Idle(idleMul(r[rs], true))
+		c.Idle(c.idleMul(r[rs], true))
 
 		if add {
 			res += r[rn]
@@ -441,7 +441,7 @@ func (c *Cpu) Mul(op uint32) {
 
 	case UMULL, UMLAL:
 
-		c.Idle(idleMul(r[rs], false) + 1)
+		c.Idle(c.idleMul(r[rs], false) + 1)
 		res := uint64(r[rm]) * uint64(r[rs])
 
 		if add {
@@ -463,7 +463,7 @@ func (c *Cpu) Mul(op uint32) {
 
 	case SMULL, SMLAL:
 
-		c.Idle(idleMul(r[rs], true) + 1)
+		c.Idle(c.idleMul(r[rs], true) + 1)
 
 		res := int64(int32(r[rm])) * int64(int32(r[rs]))
 		if add {

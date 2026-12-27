@@ -23,7 +23,8 @@ func (j *Jit) EmitMul(op uint32) {
 		// timings
 		j.Movl(j.C.R[rs], gojit.Eax)
 		j.Movl(gojit.Imm(1), gojit.Ebx)
-		j.CallFunc(idleMul)
+		panic("need to properly setup mul idle")
+		//j.CallFunc(idleMul)
 
 		if add {
 			j.Add(gojit.Imm(1), gojit.Eax)
@@ -58,7 +59,8 @@ func (j *Jit) EmitMul(op uint32) {
 		// timings
 		j.Movl(j.C.R[rs], gojit.Eax)
 		j.Movl(gojit.Imm(0), gojit.Ebx)
-		j.CallFunc(idleMul)
+		panic("need to properly setup mul idle")
+		//j.CallFunc(idleMul)
 		j.Add(gojit.Imm(1), gojit.Eax)
 
 		if add {
@@ -99,7 +101,8 @@ func (j *Jit) EmitMul(op uint32) {
 		// timings
 		j.Movl(j.C.R[rs], gojit.Eax)
 		j.Movl(gojit.Imm(1), gojit.Ebx)
-		j.CallFunc(idleMul)
+		//j.CallFunc(idleMul)
+		panic("need to properly setup mul idle")
 		j.Add(gojit.Imm(1), gojit.Eax)
 
 		if add {

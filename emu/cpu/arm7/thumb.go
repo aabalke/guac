@@ -157,7 +157,7 @@ func (c *Cpu) ThumbAlu(op uint16) {
 
 	switch inst := (op >> 6) & 0xF; inst {
 	case THUMB_MUL:
-		c.Idle(idleMul(rdv, true))
+		c.Idle(c.idleMul(rdv, true))
 
 		res = uint64(rdv) * uint64(rsv)
 		r[rd] = uint32(res)
@@ -559,7 +559,7 @@ func (c *Cpu) ThumbPushPop(op uint16) uint32 {
 			seq = SEQ
 		}
 
-		if !pclr {
+		if !pclr && !c.IsArm9 {
 			c.Idle(1)
 		}
 
@@ -724,7 +724,9 @@ func (c *Cpu) ThumbBlock(op uint16) {
 			}
 		}
 
-		c.Idle(1)
+		if !c.IsArm9 {
+			c.Idle(1)
+		}
 
 		if ^rlist&(1<<rb) != 0 {
 			r[rb] = addr

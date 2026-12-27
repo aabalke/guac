@@ -7,13 +7,44 @@ import (
 type Ipc struct {
 	Fifo7to9 Fifo
 	Fifo9to7 Fifo
+	Sync     Sync
 }
 
 func NewIpc(irq7, irq9 *irq.Irq) *Ipc {
 	ipc := &Ipc{}
 	ipc.Fifo7to9.Irq = irq7
 	ipc.Fifo9to7.Irq = irq9
+	ipc.Sync.irq7 = irq7
+	ipc.Sync.irq9 = irq9
 	return ipc
+}
+
+type Sync struct {
+	irq7, irq9   *irq.Irq
+	Sync7, Sync9 uint16
+}
+
+func (s *Sync) Read7(b uint8) uint8 { return uint8(s.Sync7 >> (b * 8)) }
+func (s *Sync) Read9(b uint8) uint8 { return uint8(s.Sync9 >> (b * 8)) }
+func (s *Sync) Write7Lo(v uint8)    { s.Sync7 = (s.Sync7 & 0xFF0F) | uint16(v&0xF0) }
+func (s *Sync) Write9Lo(v uint8)    { s.Sync9 = (s.Sync9 & 0xFF0F) | uint16(v&0xF0) }
+
+func (s *Sync) Write7Hi(v8 uint8) {
+	v := uint16(v8) << 8
+	s.Sync7 = (s.Sync7 &^ 0x4F00) | (v & 0x4F00)
+	s.Sync9 = (s.Sync9 &^ 0x000F) | ((v >> 8) & 0x000F)
+	if doIrq := v&(1<<13) != 0 && s.Sync9&(1<<14) != 0; doIrq {
+		s.irq9.SetIRQ(irq.IRQ_IPC_SYNC)
+	}
+}
+
+func (s *Sync) Write9Hi(v8 uint8) {
+	v := uint16(v8) << 8
+	s.Sync9 = (s.Sync9 &^ 0x4F00) | (v & 0x4F00)
+	s.Sync7 = (s.Sync7 &^ 0x000F) | ((v >> 8) & 0x000F)
+	if doIrq := v&(1<<13) != 0 && s.Sync7&(1<<14) != 0; doIrq {
+		s.irq7.SetIRQ(irq.IRQ_IPC_SYNC)
+	}
 }
 
 type Fifo struct {
@@ -21,7 +52,6 @@ type Fifo struct {
 	Buffer             [0x10]uint32
 	Value              uint32
 	Length, Head, Tail uint8
-	Sync               uint16
 	Error              bool
 	IrqEmpty           bool
 	IrqNotEmpty        bool
@@ -55,42 +85,10 @@ func (f *Fifo) Read() (v uint32, ok bool) {
 	return f.Value, true
 }
 
-func (i *Ipc) WriteSync(v, b uint8, arm9 bool) {
-	src := &i.Fifo9to7
-	dst := &i.Fifo7to9
-
-	if !arm9 {
-		src = &i.Fifo7to9
-		dst = &i.Fifo9to7
-	}
-
-	if b == 0 {
-		src.Sync = (src.Sync &^ 0x00F0) | uint16(v&0x00F0)
-		return
-	}
-
-	src.Sync = (src.Sync &^ 0x4F00) | ((uint16(v) << 8) & 0x4F00)
-	dst.Sync = (dst.Sync &^ 0x000F) | uint16(v&0x000F)
-
-	if (v>>5)&1 != 0 && (dst.Sync>>14)&1 != 0 {
-		dst.Irq.SetIRQ(irq.IRQ_IPC_SYNC)
-	}
-}
-
-func (i *Ipc) ReadSync(b uint8, arm9 bool) uint8 {
-	if arm9 {
-		return uint8(i.Fifo9to7.Sync >> (b * 8))
-	}
-	return uint8(i.Fifo7to9.Sync >> (b * 8))
-}
-
 func (i *Ipc) WriteCnt(v, b uint8, arm9 bool) {
-	src := &i.Fifo9to7
-	dst := &i.Fifo7to9
-
+	src, dst := &i.Fifo9to7, &i.Fifo7to9
 	if !arm9 {
-		src = &i.Fifo7to9
-		dst = &i.Fifo9to7
+		src, dst = &i.Fifo7to9, &i.Fifo9to7
 	}
 
 	switch b {
@@ -117,12 +115,9 @@ func (i *Ipc) WriteCnt(v, b uint8, arm9 bool) {
 }
 
 func (i *Ipc) ReadCnt(b uint8, arm9 bool) uint8 {
-	src := &i.Fifo9to7
-	dst := &i.Fifo7to9
-
+	src, dst := &i.Fifo9to7, &i.Fifo7to9
 	if !arm9 {
-		src = &i.Fifo7to9
-		dst = &i.Fifo9to7
+		src, dst = &i.Fifo7to9, &i.Fifo9to7
 	}
 
 	v := uint8(0)
@@ -178,12 +173,9 @@ func (i *Ipc) WriteFifo(v uint32, arm9 bool) {
 }
 
 func (i *Ipc) ReadFifo(arm9 bool) uint32 {
-	src := &i.Fifo9to7
-	dst := &i.Fifo7to9
-
+	src, dst := &i.Fifo9to7, &i.Fifo7to9
 	if !arm9 {
-		src = &i.Fifo7to9
-		dst = &i.Fifo9to7
+		src, dst = &i.Fifo7to9, &i.Fifo9to7
 	}
 
 	if !src.Enabled {
@@ -202,10 +194,11 @@ func (i *Ipc) ReadFifo(arm9 bool) uint32 {
 }
 
 func (i *Ipc) updateIRQs() {
-	src := &i.Fifo9to7
-	dst := &i.Fifo7to9
-
-	for range 2 {
+	for j := range 2 {
+		src, dst := &i.Fifo9to7, &i.Fifo7to9
+		if j > 0 {
+			src, dst = &i.Fifo7to9, &i.Fifo9to7
+		}
 
 		isEmptyIrq := src.Empty() && src.IrqEmpty
 		isNotEmptyIrq := !dst.Empty() && dst.IrqNotEmpty
@@ -220,8 +213,5 @@ func (i *Ipc) updateIRQs() {
 
 		src.wasEmptyIrq = isEmptyIrq
 		src.wasNotEmptyIrq = isNotEmptyIrq
-
-		src = &i.Fifo7to9
-		dst = &i.Fifo9to7
 	}
 }

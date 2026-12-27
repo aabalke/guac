@@ -2,6 +2,7 @@ package nds
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/aabalke/guac/common/bus"
@@ -82,7 +83,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 		MaxInstCnt:     1024,
 		BlockCnt:       4096,
 		LoopThreshold:  255,
-		Enabled:        true,
+		Enabled:        !true,
 	}
 
 	jitConfig9 := arm7.JitConfig{
@@ -96,6 +97,8 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 		LoopThreshold:  255,
 		Enabled:        !true,
 	}
+
+	fmt.Printf("IS THE JIT ON ARM7 %t ARM9 %t\n", jitConfig7.Enabled, jitConfig9.Enabled)
 
 	nds := &Nds{
 		Scheduler: scheduler.NewScheduler(),
@@ -121,7 +124,6 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 			nds.mem.Timers7[i-1].Next = nds.mem.Timers7[i]
 			nds.mem.Timers9[i-1].Next = nds.mem.Timers9[i]
 		}
-
 	}
 
 	nds.dma7 = dma.NewDma(&nds.mem.Bus7, nds.Scheduler, nds.irq7, nds.Tick7, nds.CyclesDma7, nds.IsGXFIFORequesting)
@@ -193,6 +195,19 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 
 	nds.ppu.Gpu.Vram.TextureSlots = &nds.ppu.Vram.TextureSlots
 	nds.ppu.Gpu.Vram.TexPalSlots = &nds.ppu.Vram.TexPalSlots
+
+	nds.arm9.Printer = func() string {
+		return fmt.Sprintf("%04X,%04X",
+			nds.mem.Ipc.Sync.Sync9,
+			nds.mem.Ipc.Sync.Sync7,
+		)
+	}
+	nds.arm7.Printer = func() string {
+		return fmt.Sprintf("%04X,%04X",
+			nds.mem.Ipc.Sync.Sync9,
+			nds.mem.Ipc.Sync.Sync7,
+		)
+	}
 
 	return nds
 }

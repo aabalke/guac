@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"unsafe"
 
-	"github.com/aabalke/guac/emu/cpu/arm7"
 	"github.com/aabalke/guac/emu/scheduler"
 )
 
@@ -39,7 +38,7 @@ type Dma struct {
 	Scheduler     Scheduler
 	Irq           Irq
 	Tick          func(cycles int64)
-	Cycles        func(addr, width, seq uint32)
+	Cycles        func(src, dst, width, seq uint32, srcOffset, dstOffset int)
 	Chs           [4]Channel
 	ActiveDma     int
 	Runnable      uint8
@@ -106,7 +105,7 @@ type Channel struct {
 	StartEvent scheduler.EventIdx
 }
 
-func NewDma(mem Mem, sch Scheduler, irq Irq, tick func(int64), cycles func(addr, w, seq uint32), IsGXFIFORequesting func() bool) *Dma {
+func NewDma(mem Mem, sch Scheduler, irq Irq, tick func(int64), cycles func(src, dst, w, seq uint32, srcOffset, dstOffset int), IsGXFIFORequesting func() bool) *Dma {
 	d := &Dma{
 		Mem:                mem,
 		Scheduler:          sch,
@@ -296,8 +295,8 @@ func (ch *Channel) disable() {
 
 func (ch *Channel) transfer() {
 	var (
-		mem       = ch.dma.Mem
-		accessRom = false
+		mem = ch.dma.Mem
+		//accessRom = false
 		srcOffset = 2
 		dstOffset = 2
 	)
@@ -327,100 +326,91 @@ func (ch *Channel) transfer() {
 		}
 	}
 
+	//if debug.B[0] {
+	//	fmt.Printf("\nStarting Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
+	//}
+
 	//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
 	//	fmt.Printf("Starting Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
 	//}
 
+	w := uint32(4)
+	if !ch.isWord {
+		w = 2
+	}
+
+	seqAll := uint32(0)
 	for ch.latched.cnt > 0 {
 		if ch.dma.ShouldReEnter {
 			ch.dma.ShouldReEnter = false
 			return
 		}
 		var (
-			src    = ch.latched.src
-			dst    = ch.latched.dst
-			srcSeq = uint32(arm7.SEQ)
-			dstSeq = uint32(arm7.SEQ)
+			src = ch.latched.src
+			dst = ch.latched.dst
+			//srcSeq = uint32(arm7.SEQ)
+			//dstSeq = uint32(arm7.SEQ)
 		)
 
-		if !accessRom {
-			if src >= 0x800_0000 && src < 0xE00_0000 {
-				srcSeq = arm7.NONSEQ
-				accessRom = true
-			} else if dst >= 0x800_0000 && dst < 0xE00_0000 {
-				dstSeq = arm7.NONSEQ
-				accessRom = true
-			}
-		}
+		//if !accessRom {
+		//	if src >= 0x800_0000 && src < 0xE00_0000 {
+		//		srcSeq = arm7.NONSEQ
+		//		accessRom = true
+		//	} else if dst >= 0x800_0000 && dst < 0xE00_0000 {
+		//		dstSeq = arm7.NONSEQ
+		//		accessRom = true
+		//	}
+		//}
 
-		if src>>24 == 0x2 && dst>>24 == 0x2 {
-			srcSeq = arm7.NONSEQ
-			dstSeq = arm7.NONSEQ
-		}
+		//if src>>24 == 0x2 && dst>>24 == 0x2 {
+		//	srcSeq = arm7.NONSEQ
+		//	dstSeq = arm7.NONSEQ
+		//}
+
+		ch.dma.Cycles(src, dst, w, seqAll, srcOffset, dstOffset)
 
 		if ch.isWord {
-
-			if src < 0x200_0000 {
-				ch.dma.Tick(1)
+			if ch.latched.srcPtr == nil {
+				ch.Value = mem.Read32(src)
 			} else {
-
-				ch.dma.Cycles(src, 4, srcSeq)
-				if ch.latched.srcPtr == nil {
-					ch.Value = mem.Read32(src)
-				} else {
-					ch.Value = *(*uint32)(ch.latched.srcPtr)
-				}
-				//ch.dma.Gba.Cpu.LastWasDma = true
-				ch.dma.LatchValue = ch.Value
+				ch.Value = *(*uint32)(ch.latched.srcPtr)
 			}
+			ch.dma.LatchValue = ch.Value
 
-			ch.dma.Cycles(dst, 4, dstSeq)
 			if ch.latched.dstPtr == nil {
-				//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
-				//	fmt.Printf("Dma v=%08X cnt=%04d rem=%04d, src=%08X sch=%08X\n", ch.Value, ch.latched.cnt, ch.latched.remaining, src, debug.Vi64[0])
-				//}
 				mem.Write32(dst, ch.Value)
 			} else {
 				*(*uint32)(ch.latched.dstPtr) = ch.Value
 			}
-			//ch.dma.Gba.Cpu.LastWasDma = true
 
 		} else {
 
 			v := uint32(0)
 
-			if src < 0x200_0000 {
-
+			if src < 0x200_0000 && !ch.dma.IsArm9 {
 				// required for ngba-suite/latch.gba
 				if dst&2 != 0 {
 					v = ch.Value >> 16
 				} else {
 					v = ch.Value & 0xFFFF
 				}
-
-				ch.dma.Tick(1)
-
 			} else {
 
-				ch.dma.Cycles(src, 2, srcSeq)
 				if ch.latched.srcPtr == nil {
 					v = mem.Read16(src)
 				} else {
 					v = *(*uint32)(ch.latched.srcPtr) & 0xFFFF
 				}
-				//ch.dma.Gba.Cpu.LastWasDma = true
 
 				ch.Value = v | (v << 16)
 				ch.dma.LatchValue = ch.Value
 			}
 
-			ch.dma.Cycles(dst, 2, dstSeq)
 			if ch.latched.dstPtr == nil {
 				mem.Write16(dst, uint16(v))
 			} else {
 				*(*uint16)(ch.latched.dstPtr) = uint16(v)
 			}
-			//ch.dma.Gba.Cpu.LastWasDma = true
 		}
 
 		ch.latched.src = uint32(int(ch.latched.src) + srcOffset)
@@ -434,6 +424,7 @@ func (ch *Channel) transfer() {
 
 		ch.latched.cnt--
 		ch.latched.remaining--
+		seqAll = 1
 	}
 
 	ch.dma.Runnable &^= 1 << ch.Idx
@@ -449,13 +440,7 @@ func (ch *Channel) transfer() {
 		if ch.latched.cnt <= 0 {
 			ch.latched.cnt = 0
 			ch.disable()
-			//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
-			//	fmt.Printf("Complete Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
-			//}
 		} else {
-			//if ch.dma.IsArm9 && ch.Mode == ARM9_DMA_MODE_GEO {
-			//	fmt.Printf("Ending   Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
-			//}
 			if ch.dma.IsGXFIFORequesting() {
 				ch.dma.Scheduler.Schedule(ch.StartEvent, 2, nil)
 			}
@@ -529,13 +514,14 @@ func (d *Dma) Raise(mode uint8, late int64) {
 func (d *Dma) CheckDmas() uint32 {
 	start := d.Scheduler.Now()
 
-	d.Tick(1)
+	// NOTE: removed tick to match dawngba
+	// d.Tick(1)
 
 	for d.IsRunning() {
 		d.Chs[d.ActiveDma].transfer()
 	}
 
-	d.Tick(1)
+	//d.Tick(1)
 
 	return uint32(d.Scheduler.Now() - start)
 }
