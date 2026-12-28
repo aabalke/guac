@@ -123,6 +123,9 @@ func setBiosRam(mem *Mem, chipId [4]uint8) {
 
 	// 27FFC12h 2     Secure Disable           (copy of 27FF812h)
 
+	// 27FFC30h 2 GBA Cartridge Header [0xBE], reserved (checked by Spirit Tracks), melonds uses 0xFFFF, however gbatek/dawn says gba cart has zerofilled
+	mem.Bus9.Write16(0x27FFC30, 0xFFFF)
+
 	// 27FFC3Ch 4     Frame Counter (eg. 00000332h in no$gba with original firmware)
 	mem.Bus9.Write32(RAM_FRAME_CNT, 0x332)
 

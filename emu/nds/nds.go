@@ -198,15 +198,32 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 
 	nds.arm9.Printer = func() string {
 		return fmt.Sprintf("%04X,%04X",
-			nds.mem.Ipc.Sync.Sync9,
-			nds.mem.Ipc.Sync.Sync7,
+			nds.mem.Ipc.ReadCntFull(true),
+			nds.mem.Ipc.ReadCntFull(false),
 		)
+
+		//return fmt.Sprintf("%08X,%08X,%08X,%08X,%04X,%04X",
+		//	nds.irq9.IF&nds.irq9.IE,
+		//	nds.irq7.IF&nds.irq7.IE,
+		//	nds.mem.Ipc.ReadCntFull(true),
+		//	nds.mem.Ipc.ReadCntFull(false),
+		//	nds.mem.Bus9.Read16(0x27FFC30),
+		//	nds.mem.Bus9.Read16(0x205103E),
+		//)
 	}
 	nds.arm7.Printer = func() string {
 		return fmt.Sprintf("%04X,%04X",
-			nds.mem.Ipc.Sync.Sync9,
-			nds.mem.Ipc.Sync.Sync7,
+			nds.mem.Ipc.ReadCntFull(true),
+			nds.mem.Ipc.ReadCntFull(false),
 		)
+		//return fmt.Sprintf("%08X,%08X,%08X,%08X,%04X,%04X",
+		//	nds.irq9.IF&nds.irq9.IE,
+		//	nds.irq7.IF&nds.irq7.IE,
+		//	nds.mem.Ipc.ReadCntFull(true),
+		//	nds.mem.Ipc.ReadCntFull(false),
+		//	nds.mem.Bus9.Read16(0x27FFC30),
+		//	nds.mem.Bus9.Read16(0x205103E),
+		//)
 	}
 
 	return nds

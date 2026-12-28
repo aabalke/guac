@@ -75,7 +75,7 @@ func (b *Bus7) Read32(addr uint32) uint32 {
 	addr &^= 3
 	switch addr {
 	case 0x410_0000:
-		return b.M.Ipc.ReadFifo(false)
+		return b.M.Ipc.FifoRecv(false)
 	case 0x410_0010:
 		return b.M.Cartridge.ReadCmdIn(false)
 	default:
@@ -179,7 +179,7 @@ func (b *Bus7) Write32(addr, v uint32) {
 			b.M.Timers7[3].Write32(v)
 			return
 		case 0x400_0188:
-			b.M.Ipc.WriteFifo(v, false)
+			b.M.Ipc.FifoSend(v, false)
 			return
 		}
 	}
@@ -265,7 +265,7 @@ func (b *Bus9) Read32(addr uint32) uint32 {
 	if addr>>24 == 4 {
 		switch {
 		case addr == 0x410_0000:
-			return b.M.Ipc.ReadFifo(true)
+			return b.M.Ipc.FifoRecv(true)
 		case addr == 0x410_0010:
 			return b.M.Cartridge.ReadCmdIn(true)
 		case addr >= 0x400_0320 && addr < 0x400_06A4:
@@ -362,14 +362,12 @@ func (b *Bus9) Write32(addr, v uint32) {
 	if io := addr>>24 == 4; io {
 
 		if gxfifo := addr >= 0x400_0400 && addr < 0x4000440; gxfifo {
-
 			b.M.Ppu.Gpu.GeoEngine.WriteFifo(v)
 			return
 		}
 
 		if geo := addr >= 0x4000440 && addr < 0x40005CC; geo {
 			v := gpu.FifoEntry{Cmd: (addr & 0x1FC) >> 2, Param: v}
-			//fmt.Printf("GEO %02X %08X\n", v.Cmd, v.Param)
 			b.M.Ppu.Gpu.GeoEngine.WriteGX(v)
 			return
 		}
@@ -388,7 +386,7 @@ func (b *Bus9) Write32(addr, v uint32) {
 			b.M.Timers9[3].Write32(v)
 			return
 		case 0x400_0188:
-			b.M.Ipc.WriteFifo(v, true)
+			b.M.Ipc.FifoSend(v, true)
 			return
 		}
 	}
