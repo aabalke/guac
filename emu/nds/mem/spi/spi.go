@@ -1,69 +1,80 @@
 package spi
 
-const (
-	DEV_POWER = 0
-	DEV_FIRMW = 1
-	DEV_TOUCH = 2
+import (
+	"github.com/aabalke/guac/emu/nds/irq"
+	"github.com/aabalke/guac/emu/scheduler"
+)
 
-	STAT_CONT = 1
-	STAT_DONE = 2
+type SpiDevice interface {
+	Transfer(uint8) uint8
+	Deselect()
+}
+
+const (
+	DEV_POWER = iota
+	DEV_FIRMW
+	DEV_TOUCH
 )
 
 type Spi struct {
-	Pmd                *Pmd
-	Tsc                *Tsc
-	CNT                uint16
-	Device             uint8
-	Hold, Irq, Enabled bool
+	Firmware *Firmware
+	Tsc      *Tsc
 
-	Firmware Firmware
+	devices [4]SpiDevice
 
-	// pointer in order to nil when not used, not sure if better method
-	TransferDevice *uint8
-
+	Cnt      uint16
 	Value    uint8
-	Req, Res []uint8
+	Baudrate int64
+
+	Scheduler             *scheduler.Scheduler
+	irq                   *irq.Irq
+	transferCompleteEvent scheduler.EventIdx
 }
 
-func NewSpi(input2 *uint8) *Spi {
-	return &Spi{
-		Pmd: NewPmd(),
-		Tsc: NewTsc(input2),
+func NewSpi(input2 *uint8, sch *scheduler.Scheduler, irq *irq.Irq) *Spi {
+	pmd := NewPmd()
+	firm := NewFirmware()
+	tsc := NewTsc(input2)
+	s := &Spi{
+		devices:   [4]SpiDevice{pmd, firm, tsc, nil},
+		Scheduler: sch,
+		Firmware:  firm,
+		Tsc:       tsc,
 	}
+
+	s.transferCompleteEvent = s.Scheduler.Register(s.transferCompleted, 10)
+	s.Baudrate = 8 * 8
+
+	return s
 }
 
 func (s *Spi) Write(addr uint32, v uint8) {
 	switch addr & 3 {
 	case 0:
-
-		v &= 0b1000_0011
-
-		s.CNT &^= 0xFF
-		s.CNT |= uint16(v)
-
+		s.Cnt = (s.Cnt &^ 0xFF) | uint16(v&0x3)
+		s.Baudrate = (8 << (s.Cnt & 3)) * 8
 	case 1:
 
-		v &= 0b1100_1111
+		wasEnabled := s.Cnt&0x8000 != 0
 
-		s.CNT &= 0xFF
-		s.CNT |= uint16(v) << 8
+		s.Cnt = (s.Cnt & 0xFF) | (uint16(v&0xCF) << 8)
 
-		s.Device = v & 0b11
+		if turnedOff := wasEnabled && s.Cnt&0x8000 == 0; turnedOff {
+			device := (s.Cnt >> 8) & 3
+			s.devices[device].Deselect()
+		}
 
-		s.Hold = (v>>3)&1 != 0
-		s.Irq = (v>>6)&1 != 0
-		s.Enabled = (v>>7)&1 != 0
 	case 2:
-		s.WriteData(v)
+		s.writeData(v)
 	}
 }
 
 func (s *Spi) Read(addr uint32) uint8 {
 	switch addr & 3 {
 	case 0:
-		return uint8(s.CNT)
+		return uint8(s.Cnt)
 	case 1:
-		return uint8(s.CNT >> 8)
+		return uint8(s.Cnt >> 8)
 	case 2:
 		return s.Value
 	}
@@ -71,59 +82,28 @@ func (s *Spi) Read(addr uint32) uint8 {
 	return 0
 }
 
-func (s *Spi) WriteData(v uint8) {
-	if s.Enabled {
-
-		if s.TransferDevice == nil || *s.TransferDevice != s.Device {
-			if s.Device == DEV_FIRMW {
-				s.Firmware.Addr = 0
-				s.Firmware.WriteBuffer = nil
-			}
-
-			if s.Req == nil {
-				s.Req = make([]uint8, 16)
-			}
-			s.Req = s.Req[:0]
-			s.Res = nil
-		}
-
-		d := s.Device
-
-		s.TransferDevice = &d
+func (s *Spi) writeData(v uint8) {
+	if s.Cnt&0x8080 != 0x8000 {
+		return
 	}
 
-	var value uint8
+	device := (s.Cnt >> 8) & 3
 
-	if len(s.Res) > 0 {
-		value = s.Res[0]
-		s.Res = s.Res[1:]
+	s.Cnt |= 0x80
+
+	s.Value = s.devices[device].Transfer(v)
+
+	if deselectChipset := s.Cnt&(1<<11) == 0; deselectChipset {
+		s.devices[device].Deselect()
 	}
 
-	if len(s.Res) == 0 {
-		var stat uint8
-		s.Req = append(s.Req, v)
+	s.Scheduler.Schedule(s.transferCompleteEvent, s.Baudrate, nil)
+}
 
-		switch s.Device {
-		case DEV_POWER:
-			s.Res, stat = s.Pmd.Transfer(s.Req)
-		case DEV_FIRMW:
-			s.Res, stat = s.Firmware.Transfer(s.Req)
-		case DEV_TOUCH:
-			s.Res, stat = s.Tsc.Transfer(s.Req)
-		}
+func (s *Spi) transferCompleted(_ int64, _ any) {
+	s.Cnt &^= 0x80
 
-		if stat == STAT_DONE {
-			s.Req = s.Req[:0]
-		}
-	}
-
-	s.Value = value
-
-	if !s.Hold {
-		if s.Device == DEV_FIRMW {
-			s.Firmware.Write()
-		}
-
-		s.TransferDevice = nil
+	if irq := s.Cnt&(1<<14) != 0; irq {
+		s.irq.SetIRQ(23)
 	}
 }

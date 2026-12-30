@@ -46,7 +46,7 @@ func setBiosRam(mem *Mem, chipId [4]uint8) {
 	h := &mem.Cartridge.Header
 
 	mem.Spi.Firmware.Load()
-	mem.Spi.Tsc.Firmware = &mem.Spi.Firmware
+	mem.Spi.Tsc.Firmware = mem.Spi.Firmware
 
 	for i := range h.Arm9Size {
 		v := (*c)[h.Arm9Offset+i]

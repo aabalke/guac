@@ -9,54 +9,52 @@ const (
 )
 
 type Pmd struct {
-	RegPowermg uint8
-	RegBattery uint8
-	RegMicctrl uint8
-	RegMicgain uint8
-	RegBacklit uint8
+	R    [8]uint8
+	pos  int
+	cmd  uint8
+	data uint8
 }
 
 func NewPmd() *Pmd {
 	return &Pmd{
-		RegPowermg: 0xD,
-		RegMicgain: 0x1,
+		R: [8]uint8{
+			REG_POWERMG: 0xD,
+			REG_MICGAIN: 0x1,
+		},
 	}
 }
 
-func (p *Pmd) Transfer(data []uint8) (reply []uint8, stat uint8) {
-	idx := data[0]
+func (p *Pmd) Transfer(v uint8) uint8 {
+	defer func() { p.pos++ }()
 
-	if write := (idx>>7)&1 == 0; write {
-		if len(data) < 2 {
-			return nil, STAT_CONT
-		}
+	if p.pos == 0 {
+		p.cmd = v
+		return 0
+	}
 
-		v := data[1]
+	if p.cmd&0x7F >= uint8(len(p.R)) {
+		return p.data
+	}
 
-		switch idx & 0x7F {
+	if write := p.cmd&0x80 == 0; write {
+		switch p.cmd & 0x7F {
 		case REG_POWERMG:
-			p.RegPowermg = v
+			p.R[REG_POWERMG] = v
 		case REG_MICCTRL:
-			p.RegMicctrl = v & 1
+			p.R[REG_MICCTRL] = v & 1
 		case REG_MICGAIN:
-			p.RegMicgain = v & 3
+			p.R[REG_MICGAIN] = v & 3
+		case REG_BACKLIT:
+			p.R[REG_BACKLIT] = 0x40 | (v & 0xF)
 		}
 
-		return nil, STAT_DONE
+		return p.data
 	}
 
-	if len(data) < 2 {
-		return nil, STAT_CONT
-	}
+	p.data = p.R[p.cmd&0x7F]
+	return p.data
+}
 
-	switch idx & 0x7F {
-	case REG_POWERMG:
-		return []uint8{p.RegPowermg}, STAT_DONE
-	case REG_BATTERY:
-		return []uint8{0}, STAT_DONE
-	case REG_MICCTRL:
-		return []uint8{p.RegMicctrl}, STAT_DONE
-	default:
-		return nil, STAT_DONE
-	}
+func (p *Pmd) Deselect() {
+	p.data, p.pos = 0, 0
 }

@@ -10,43 +10,38 @@ type Dispstat struct {
 	VCIrq bool
 }
 
-func (d *Dispstat) Read(b uint32) uint8 {
-	switch b {
-	case 0:
+func (d *Dispstat) ReadAll() uint16 {
+	v := uint16(d.LYC<<8) | uint16(((d.LYC>>8)&1)<<7)
 
-		v := uint8(d.LYC>>8) << 7
-
-		if d.V {
-			v |= 1 << 0
-		}
-
-		if d.H {
-			v |= 1 << 1
-		}
-
-		if d.VC {
-			v |= 1 << 2
-		}
-
-		if d.VIrq {
-			v |= 1 << 3
-		}
-
-		if d.HIrq {
-			v |= 1 << 4
-		}
-
-		if d.VCIrq {
-			v |= 1 << 5
-		}
-
-		return v
-
-	case 1:
-		return uint8(d.LYC)
-	default:
-		panic("not possible")
+	if d.V {
+		v |= 1 << 0
 	}
+
+	if d.H {
+		v |= 1 << 1
+	}
+
+	if d.VC {
+		v |= 1 << 2
+	}
+
+	if d.VIrq {
+		v |= 1 << 3
+	}
+
+	if d.HIrq {
+		v |= 1 << 4
+	}
+
+	if d.VCIrq {
+		v |= 1 << 5
+	}
+
+	return v
+}
+
+func (d *Dispstat) Read(b uint32) uint8 {
+	return uint8(d.ReadAll() >> (b * 8))
 }
 
 func (d *Dispstat) Write(b uint32, v uint8) {

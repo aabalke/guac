@@ -13,6 +13,7 @@ import (
 	"github.com/aabalke/guac/emu/nds/mem/wifi"
 	"github.com/aabalke/guac/emu/nds/ppu"
 	"github.com/aabalke/guac/emu/nds/snd"
+	"github.com/aabalke/guac/emu/scheduler"
 )
 
 type Irq interface {
@@ -74,6 +75,7 @@ func (m *Mem) InitMemory(
 	c *cart.Cartridge,
 	ppu *ppu.PPU,
 	snd *snd.Snd,
+	sch *scheduler.Scheduler,
 ) {
 	m.halted7 = halted7
 	m.dma7 = dma7
@@ -92,7 +94,7 @@ func (m *Mem) InitMemory(
 	m.Key = NewKey(irq7, irq9)
 	m.Ipc = NewIpc(irq7, irq9)
 	m.PowCnt = NewPowCnt(ppu)
-	m.Spi = spi.NewSpi(&m.Key.Input2)
+	m.Spi = spi.NewSpi(&m.Key.Input2, sch, irq7)
 	m.Wifi = wifi.NewWifi()
 
 	m.LoadBios()

@@ -31,8 +31,8 @@ const (
 
 	// the graphics run zt 33Mhz ( arm7 speed, so arm9 runs twice every cycle)
 	NUM_SCANLINES   = SCREEN_HEIGHT + 70
-	CYCLES_HDRAW    = 1606
-	CYCLES_HBLANK   = 524
+	CYCLES_HBLANK   = (264 * 6)
+	CYCLES_HDRAW    = ((355 - 264) * 6)
 	CYCLES_SCANLINE = CYCLES_HDRAW + CYCLES_HBLANK
 	CYCLES_VDRAW    = CYCLES_SCANLINE * SCREEN_HEIGHT
 	CYCLES_VBLANK   = CYCLES_SCANLINE * 71 // or 71
@@ -146,6 +146,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 			nds.irq7, nds.irq9,
 			nil, nil,
 			nds.Cartridge, nds.ppu, snd.NewSnd(ctx, &nds.mem.Bus7, BUFFER_SIZE),
+			nds.Scheduler,
 		)
 	case nds.arm7.Jit == nil:
 		nds.mem.InitMemory(
@@ -155,6 +156,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 			nds.irq7, nds.irq9,
 			nil, nds.arm9.Jit,
 			nds.Cartridge, nds.ppu, snd.NewSnd(ctx, &nds.mem.Bus7, BUFFER_SIZE),
+			nds.Scheduler,
 		)
 
 	case nds.arm9.Jit == nil:
@@ -165,6 +167,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 			nds.irq7, nds.irq9,
 			nds.arm7.Jit, nil,
 			nds.Cartridge, nds.ppu, snd.NewSnd(ctx, &nds.mem.Bus7, BUFFER_SIZE),
+			nds.Scheduler,
 		)
 
 	default:
@@ -175,6 +178,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 			nds.irq7, nds.irq9,
 			nds.arm7.Jit, nds.arm9.Jit,
 			nds.Cartridge, nds.ppu, snd.NewSnd(ctx, &nds.mem.Bus7, BUFFER_SIZE),
+			nds.Scheduler,
 		)
 	}
 
@@ -191,40 +195,34 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 		nds.Scheduler.Schedule(nds.RegisteredEvents.AudioSample, 0, nil)
 	}
 
-	nds.Scheduler.Schedule(nds.RegisteredEvents.ScanlineEnd, CYCLES_HBLANK, nil)
+	nds.Scheduler.Schedule(nds.RegisteredEvents.Hblank, CYCLES_HBLANK, nil)
 
 	nds.ppu.Gpu.Vram.TextureSlots = &nds.ppu.Vram.TextureSlots
 	nds.ppu.Gpu.Vram.TexPalSlots = &nds.ppu.Vram.TexPalSlots
 
-	nds.arm9.Printer = func() string {
-		return fmt.Sprintf("%04X,%04X",
-			nds.mem.Ipc.ReadCntFull(true),
-			nds.mem.Ipc.ReadCntFull(false),
+	p := func() string {
+		return fmt.Sprintf("%04X,%02X",
+			nds.mem.Spi.Cnt,
+			nds.mem.Spi.Value,
+		)
+		return fmt.Sprintf("%04d,%04X,%04X,%08X",
+			nds.mem.Vcount,
+			nds.mem.Dispstat9.ReadAll(),
+			nds.mem.Dispstat7.ReadAll(),
+			nds.Scheduler.CurrentCycle,
 		)
 
-		//return fmt.Sprintf("%08X,%08X,%08X,%08X,%04X,%04X",
-		//	nds.irq9.IF&nds.irq9.IE,
-		//	nds.irq7.IF&nds.irq7.IE,
-		//	nds.mem.Ipc.ReadCntFull(true),
-		//	nds.mem.Ipc.ReadCntFull(false),
-		//	nds.mem.Bus9.Read16(0x27FFC30),
-		//	nds.mem.Bus9.Read16(0x205103E),
-		//)
-	}
-	nds.arm7.Printer = func() string {
-		return fmt.Sprintf("%04X,%04X",
+		return fmt.Sprintf("%08X,%08X,%04X,%04X",
+			nds.irq9.IF&nds.irq9.IE,
+			nds.irq7.IF&nds.irq7.IE,
 			nds.mem.Ipc.ReadCntFull(true),
 			nds.mem.Ipc.ReadCntFull(false),
 		)
-		//return fmt.Sprintf("%08X,%08X,%08X,%08X,%04X,%04X",
-		//	nds.irq9.IF&nds.irq9.IE,
-		//	nds.irq7.IF&nds.irq7.IE,
-		//	nds.mem.Ipc.ReadCntFull(true),
-		//	nds.mem.Ipc.ReadCntFull(false),
-		//	nds.mem.Bus9.Read16(0x27FFC30),
-		//	nds.mem.Bus9.Read16(0x205103E),
-		//)
+		return ""
 	}
+
+	nds.arm9.Printer = p
+	nds.arm7.Printer = p
 
 	return nds
 }
@@ -348,6 +346,8 @@ func (nds *Nds) Close() {
 func (nds *Nds) DirectBoot() {
 	nds.mem.DirectBootMemory()
 
+	nds.mem.Spi.Cnt = 0x8000 // enabled
+
 	nds.arm9.Reg.R[12] = nds.Cartridge.Header.Arm9EntryAddr
 	nds.arm9.Reg.R[13] = 0x3002F7C
 	nds.arm9.Reg.R[14] = nds.Cartridge.Header.Arm9EntryAddr
@@ -371,6 +371,8 @@ func (nds *Nds) DirectBoot() {
 	nds.arm9.InstCycles = 0
 	nds.arm9.DataCycles = 0
 	nds.arm9.IdleCycles = 0
+
+	nds.Scheduler.CurrentCycle = 0
 }
 
 func (nds *Nds) Frame() uint64 {

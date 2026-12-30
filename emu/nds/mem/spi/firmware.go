@@ -21,12 +21,20 @@ const (
 	INST_PW   = 0x0A
 )
 
+// JEDEC used ID 20h,40h,11h - ST 45PE10V6 - 128 Kbytes (Nintendo DSi) (nocash)
+var JEDEC = []uint8{0x20, 0x40, 0x11}
+
 type Firmware struct {
 	Data         []uint8
-	Idx          uint32
-	Addr         uint32
-	WriteEnabled bool
-	WriteBuffer  []uint8
+	writeEnabled bool
+
+	addr uint32
+	cmd  uint8
+	pos  int
+}
+
+func NewFirmware() *Firmware {
+	return &Firmware{}
 }
 
 func (f *Firmware) Load() {
@@ -53,24 +61,36 @@ func (f *Firmware) Load() {
 	f.Data = b
 }
 
-func (f *Firmware) Transfer(data []uint8) (reply []uint8, stat uint8) {
-	switch inst := data[0]; inst {
+func (f *Firmware) Transfer(v uint8) uint8 {
+	defer func() { f.pos++ }()
+
+	switch f.cmd {
 	case INST_NONE:
 
-		return nil, STAT_DONE
+		switch v {
+		case INST_WREN:
+			f.writeEnabled = true
+			return 0
+		case INST_WRDI:
+			f.writeEnabled = false
+			return 0
+		}
+
+		f.cmd = v
+		f.addr = 0
+		f.pos = 0
+
+		return 0xFF
 
 	case INST_RDID:
-
 		// 9Fh  RDID Read JEDEC Identification (Read 1..3 ID Bytes)
 		// (Manufacturer, Device Type, Capacity)
 
-		if len(data) < 1 {
-			return nil, STAT_CONT
+		if f.pos >= 1 && f.pos < 4 {
+			return JEDEC[f.pos-1]
 		}
 
-		// ID 20h,40h,11h - ST 45PE10V6 - 128 Kbytes (Nintendo DSi) (nocash)
-
-		return []uint8{0x20, 0x40, 0x11}, STAT_DONE
+		return 0xFF
 
 	case INST_RDSR:
 
@@ -79,88 +99,52 @@ func (f *Firmware) Transfer(data []uint8) (reply []uint8, stat uint8) {
 		// Bit1    WEL Write Enable Latch             (0=No, 1=Enable)
 		// Bit0    WIP Write/Program/Erase in Progess (0=No, 1=Busy)
 
-		if f.WriteEnabled {
-			return []uint8{2}, STAT_DONE
+		v := uint8(0)
+		if f.writeEnabled {
+			v |= 1 << 1
 		}
 
-		return []uint8{0}, STAT_DONE
+		return v
 
 	case INST_READ:
 
-		switch len(data) {
-		case 0, 1, 2, 3:
-			return nil, STAT_CONT
-		case 4:
-
-			f.Addr = uint32(data[1]) << 16
-			f.Addr |= uint32(data[2]) << 8
-			f.Addr |= uint32(data[3])
+		if f.pos < 4 {
+			f.addr = (f.addr << 8) | uint32(v)
+			return 0
 		}
 
-		const BUF_SIZE = 1024
-
-		var (
-			buffer []uint8
-			i      uint32
-		)
-
-		for i = range BUF_SIZE {
-
-			if f.Addr+i >= uint32(len(f.Data)) {
-				buffer = append(buffer, 0)
-				continue
-			}
-
-			buffer = append(buffer, f.Data[f.Addr+i])
-		}
-
-		f.Addr += BUF_SIZE
-
-		return buffer, STAT_CONT
-
-	case INST_WREN:
-
-		f.WriteEnabled = true
-
-		return nil, STAT_DONE
-
-	case INST_WRDI:
-
-		f.WriteEnabled = false
-
-		return nil, STAT_DONE
+		data := f.Data[f.addr&uint32(len(f.Data)-1)]
+		f.addr++
+		return data
 
 	case INST_PW:
-
-		switch len(data) {
-		case 0, 1, 2, 3:
-			return nil, STAT_CONT
-		case 4:
-			f.Addr = uint32(data[1]) << 16
-			f.Addr |= uint32(data[2]) << 8
-			f.Addr |= uint32(data[3])
+		if f.pos < 4 {
+			f.addr = (f.addr << 8) | uint32(v)
+			return 0
 		}
 
-		f.WriteBuffer = data[4:]
+		if f.writeEnabled {
+			f.Data[f.addr&uint32(len(f.Data)-1)] = v
+		}
 
-		return nil, STAT_CONT
+		f.addr++
+
+		return 0
 
 	default:
-		panic(fmt.Sprintf("UNKNOWN OR UN SETUP FIRMWARE INST CODE %02X", inst))
-		return nil, STAT_DONE
+		panic(fmt.Sprintf("UNKNOWN OR UN SETUP FIRMWARE INST CODE %02X", f.cmd))
 	}
 }
 
-func (f *Firmware) Write() {
-	if f.WriteBuffer == nil {
-		return
+func (f *Firmware) Deselect() {
+	switch f.cmd {
+	case INST_PW: // TODO: there are other write inst this happens to
+		f.writeEnabled = false
 	}
 
-	log.Printf("Firmware Write, will need to be stored at some point ADDR %08X V %v\n", f.Addr, f.WriteBuffer)
+	f.cmd = INST_NONE
+}
 
-	//for i, v := range f.WriteBuffer {
-	//    FirmwareData[f.Addr + uint32(i)] = v
-	//}
-
-	f.WriteBuffer = nil
+func (f *Firmware) Write() {
+	log.Printf("Firmware Write, will need to be stored at some point ADDR %08X\n", f.addr)
 }

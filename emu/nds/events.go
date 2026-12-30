@@ -9,14 +9,14 @@ import (
 
 type RegisteredEvents struct {
 	Hblank      scheduler.EventIdx
-	ScanlineEnd scheduler.EventIdx
+	Hdraw       scheduler.EventIdx
 	AudioSample scheduler.EventIdx
 }
 
 func (nds *Nds) registerEvents() {
 	nds.RegisteredEvents = RegisteredEvents{
 		Hblank:      nds.Scheduler.Register(nds.HblankEvent, 1),
-		ScanlineEnd: nds.Scheduler.Register(nds.ScanlineEndEvent, 1),
+		Hdraw:       nds.Scheduler.Register(nds.HDrawEvent, 1),
 		AudioSample: nds.Scheduler.Register(nds.AudioSampleEvent, 1),
 	}
 }
@@ -43,9 +43,11 @@ func (nds *Nds) HblankEvent(late int64, arg any) {
 		nds.ppu.Graphics(vcount)
 		nds.dma9.Raise(dma.ARM9_DMA_MODE_HBL, late)
 	}
+
+	nds.Scheduler.Schedule(nds.RegisteredEvents.Hdraw, CYCLES_HDRAW-late, nil)
 }
 
-func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
+func (nds *Nds) HDrawEvent(late int64, arg any) {
 	d7 := &nds.mem.Dispstat7
 	d9 := &nds.mem.Dispstat9
 	vcount := &nds.mem.Vcount
@@ -77,7 +79,7 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 			nds.ppu.Gpu.RearPlane.Cache()
 		}
 	case SCREEN_HEIGHT:
-		// do irqs occur SCREEN_HEIGHT or SCREEN_HEIGHT + 1???
+		// TODO: do irqs occur SCREEN_HEIGHT or SCREEN_HEIGHT + 1???
 		if d7.VIrq {
 			nds.irq7.SetIRQ(0)
 		}
@@ -94,10 +96,10 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.dma9.Raise(dma.DMA_MODE_VBL, late)
 
 		if nds.ppu.Gpu.Buffers.PendingSwap {
-			// do not place this pending check inside Is3D check
-			// spirit tracks will not boot otherwise
+			// NOTE: do not place this pending check inside Is3D check spirit tracks will not boot otherwise
 			nds.ppu.Gpu.Buffers.Swap()
 		}
+
 		if nds.ppu.EngineA.Dispcnt.Is3D {
 			nds.ppu.Gpu.Render.UpdateRender()
 		}
@@ -132,6 +134,5 @@ func (nds *Nds) ScanlineEndEvent(late int64, arg any) {
 		nds.irq9.SetIRQ(2)
 	}
 
-	nds.Scheduler.Schedule(nds.RegisteredEvents.ScanlineEnd, CYCLES_SCANLINE-late, nil)
-	nds.Scheduler.Schedule(nds.RegisteredEvents.Hblank, CYCLES_HDRAW-late, nil)
+	nds.Scheduler.Schedule(nds.RegisteredEvents.Hblank, CYCLES_HBLANK-late, nil)
 }
