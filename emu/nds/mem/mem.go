@@ -63,7 +63,10 @@ type Mem struct {
 
 type (
 	BiosProt    uint16
-	WifiWaitCnt uint8
+	WifiWaitCnt struct {
+		V       uint8
+		Timings [2][2]uint8
+	}
 )
 
 func (m *Mem) InitMemory(
@@ -89,11 +92,10 @@ func (m *Mem) InitMemory(
 	m.Wram.WriteCNT(3)
 
 	m.BiosProt = 0x1204
-	m.WifiWaitCnt = 0x30
 
 	m.Key = NewKey(irq7, irq9)
 	m.Ipc = NewIpc(irq7, irq9)
-	m.PowCnt = NewPowCnt(ppu)
+	m.PowCnt = NewPowCnt(ppu, &m.WifiWaitCnt)
 	m.Spi = spi.NewSpi(&m.Key.Input2, sch, irq7)
 	m.Wifi = wifi.NewWifi()
 
@@ -103,6 +105,9 @@ func (m *Mem) InitMemory(
 
 	m.Bus7 = Bus7{M: m, Jit: jit7, irq: irq7}
 	m.Bus9 = Bus9{M: m, Jit: jit9, irq: irq9}
+
+	m.WifiWaitCnt.V = 0x30
+	m.WifiWaitCnt.SetTimings(m.PowCnt.V2)
 }
 
 func (m *Mem) DirectBootMemory() {
@@ -125,4 +130,20 @@ func (m *Mem) LoadBios() {
 			m.Arm9Bios = &buf
 		}
 	}
+}
+
+func (w *WifiWaitCnt) SetTimings(powercnt uint8) {
+	if wifiDisabled := powercnt&(1<<1) == 0; wifiDisabled {
+		w.Timings[0][0] = 1
+		w.Timings[0][1] = 1
+		w.Timings[1][0] = 1
+		w.Timings[1][1] = 1
+		return
+	}
+
+	nCycles, sCycles := [4]uint8{10, 8, 6, 18}, [2]uint8{6, 4}
+	w.Timings[0][0] = nCycles[(w.V>>0)&3]
+	w.Timings[0][1] = sCycles[(w.V>>2)&1]
+	w.Timings[1][0] = nCycles[(w.V>>3)&3]
+	w.Timings[1][1] = sCycles[(w.V>>5)&1]
 }

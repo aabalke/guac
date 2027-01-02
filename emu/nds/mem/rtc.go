@@ -3,8 +3,6 @@ package mem
 import (
 	"fmt"
 	"time"
-
-	"github.com/aabalke/guac/config"
 )
 
 // interrupts not setup
@@ -206,7 +204,9 @@ func (r *Rtc) WriteData(v uint8) {
 
 	case CMD_DT, CMD_TIME:
 
-		now := time.Now().Add(time.Hour * time.Duration(config.Conf.Nds.Rtc.AdditionalHours))
+		//now := time.Now().Add(time.Hour * time.Duration(config.Conf.Nds.Rtc.AdditionalHours))
+
+		now := CustomTime()
 
 		var hour uint8
 		if hr24 := r.RegStatus1&2 != 0; hr24 {
@@ -286,4 +286,8 @@ func (r *Rtc) Print(v uint8, read bool) {
 	//s += fmt.Sprintf("STAT2 %02X ", r.RegStatus2)
 
 	fmt.Printf("%s\n", s)
+}
+
+func CustomTime() time.Time {
+	return time.Date(2026, 1, 1, 1, 1, 1, 0, time.Now().Location())
 }

@@ -397,13 +397,11 @@ func (c *Cpu) Step() {
 	p2(c)
 }
 
-// var cnt, mask, min_cnt, max_cnt = 0, 0x0, 334280, min_cnt + 25
-// var cnt, mask, min_cnt, max_cnt = 0, 0x0, 327980, min_cnt + 1_000
-// var cnt, mask, min_cnt, max_cnt = 0, 0x0, 0, min_cnt + 1_000_000
-// var cnt, mask, min_cnt, max_cnt = 0, 0xFF, 0, min_cnt + 10_000_000
-var cnt, mask, min_cnt, max_cnt = 0, 0, 333_000, min_cnt + 10000
+// var cnt, mask, min_cnt, max_cnt = 0, 0x7F, 0, 8_000_000
+// var cnt, mask, min_cnt, max_cnt = 0, 0, 397184, min_cnt + 200
+var cnt, mask, min_cnt, max_cnt = 0, 0, 397194, min_cnt + 1
 
-const isPrinting = !true
+const isPrinting = true
 
 func p1(inst, addr uint32) {
 	if !isPrinting {

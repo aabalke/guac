@@ -326,7 +326,7 @@ func (ch *Channel) transfer() {
 		}
 	}
 
-	//if debug.B[0] {
+	//if debug.B[2] {
 	//	fmt.Printf("\nStarting Dma Cnt %04d, Dst %08X, Src %08X. Remaining %08d\n", ch.latched.cnt, ch.latched.dst, ch.latched.src, ch.latched.remaining)
 	//}
 

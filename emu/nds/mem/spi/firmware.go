@@ -28,7 +28,7 @@ type Firmware struct {
 	Data         []uint8
 	writeEnabled bool
 
-	addr uint32
+	Addr uint32
 	cmd  uint8
 	pos  int
 }
@@ -41,7 +41,7 @@ func (f *Firmware) Load() {
 	path := config.Conf.Nds.Firmware.FilePath
 
 	// user settings come from config and should override firmware file
-	defer FirmwareSetUserSettings(&f.Data)
+	// defer FirmwareSetUserSettings(&f.Data)
 
 	if path == "" {
 		f.Data = make([]uint8, 0x4_0000)
@@ -77,7 +77,7 @@ func (f *Firmware) Transfer(v uint8) uint8 {
 		}
 
 		f.cmd = v
-		f.addr = 0
+		f.Addr = 0
 		f.pos = 0
 
 		return 0xFF
@@ -109,25 +109,25 @@ func (f *Firmware) Transfer(v uint8) uint8 {
 	case INST_READ:
 
 		if f.pos < 4 {
-			f.addr = (f.addr << 8) | uint32(v)
+			f.Addr = (f.Addr << 8) | uint32(v)
 			return 0
 		}
 
-		data := f.Data[f.addr&uint32(len(f.Data)-1)]
-		f.addr++
+		data := f.Data[f.Addr&uint32(len(f.Data)-1)]
+		f.Addr++
 		return data
 
 	case INST_PW:
 		if f.pos < 4 {
-			f.addr = (f.addr << 8) | uint32(v)
+			f.Addr = (f.Addr << 8) | uint32(v)
 			return 0
 		}
 
 		if f.writeEnabled {
-			f.Data[f.addr&uint32(len(f.Data)-1)] = v
+			f.Data[f.Addr&uint32(len(f.Data)-1)] = v
 		}
 
-		f.addr++
+		f.Addr++
 
 		return 0
 
@@ -146,5 +146,5 @@ func (f *Firmware) Deselect() {
 }
 
 func (f *Firmware) Write() {
-	log.Printf("Firmware Write, will need to be stored at some point ADDR %08X\n", f.addr)
+	log.Printf("Firmware Write, will need to be stored at some point Addr %08X\n", f.Addr)
 }

@@ -5,14 +5,16 @@ import (
 )
 
 type PowCnt struct {
-	ppu *ppu.PPU
-	V   uint16
-	V2  uint8
+	ppu     *ppu.PPU
+	wifiCnt *WifiWaitCnt
+	V       uint16
+	V2      uint8
 }
 
-func NewPowCnt(ppu *ppu.PPU) *PowCnt {
+func NewPowCnt(ppu *ppu.PPU, wifiCnt *WifiWaitCnt) *PowCnt {
 	p := &PowCnt{
-		ppu: ppu,
+		ppu:     ppu,
+		wifiCnt: wifiCnt,
 	}
 
 	p.WriteCnt1(0, 0x0F)
@@ -36,6 +38,11 @@ func (p *PowCnt) WriteCnt1(b, v uint8) {
 }
 
 func (p *PowCnt) WriteCnt2(v uint8) {
+	old := p.V2
 	p.V2 = v & 3
 	// sound speakers, wifi
+
+	if wifiToggled := old&(1<<1) != p.V2&(1<<1); wifiToggled {
+		p.wifiCnt.SetTimings(p.V2)
+	}
 }

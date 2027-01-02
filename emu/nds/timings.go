@@ -1,6 +1,9 @@
 package nds
 
 import (
+	"fmt"
+
+	"github.com/aabalke/guac/common/debug"
 	"github.com/aabalke/guac/emu/cpu/arm7"
 )
 
@@ -232,11 +235,22 @@ func (nds *Nds) Cycles7(addr, width, seq uint32, inst bool) {
 }
 
 func (nds *Nds) Cycles7Count(addr, width, seq uint32, inst bool) uint32 {
-	region := addr >> 24
-	cycles := uint32(nds.Timings7[region][((width>>2)<<1)|seq])
+	var cycles uint32
+	if wifi := addr&0xFFF_0000 == 0x480_0000; wifi {
+		// ram 0x480_0000 - 0x480_8000 has separate timings from
+		// io 0x480_8000 -  0x481_0000 has separate timings from
+		cycles = uint32(nds.mem.WifiWaitCnt.Timings[(addr>>15)&1][seq])
+	} else {
 
-	if !inst && region == 0x2 {
-		cycles++
+		region := addr >> 24
+		cycles = uint32(nds.Timings7[region][((width>>2)<<1)|seq])
+		if region == 0x2 && (seq == arm7.NONSEQ) && !inst {
+			cycles++
+		}
+	}
+
+	if debug.B[2] {
+		fmt.Printf("ADDR %08X cycles %d\n", addr, cycles)
 	}
 
 	return cycles

@@ -99,6 +99,7 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 	}
 
 	fmt.Printf("IS THE JIT ON ARM7 %t ARM9 %t\n", jitConfig7.Enabled, jitConfig9.Enabled)
+	fmt.Printf("This is a dev build with RTC set to specific time, and Firmware custom settings disabled\n")
 
 	nds := &Nds{
 		Scheduler: scheduler.NewScheduler(),
@@ -201,24 +202,17 @@ func NewNds(ctx *audio.Context, path string, muted bool) *Nds {
 	nds.ppu.Gpu.Vram.TexPalSlots = &nds.ppu.Vram.TexPalSlots
 
 	p := func() string {
-		return fmt.Sprintf("%04X,%02X",
+		return fmt.Sprintf("%04X,%02X,%08X,%08X,%04X,%04X,%04d,%04X,%04X",
 			nds.mem.Spi.Cnt,
 			nds.mem.Spi.Value,
-		)
-		return fmt.Sprintf("%04d,%04X,%04X,%08X",
-			nds.mem.Vcount,
-			nds.mem.Dispstat9.ReadAll(),
-			nds.mem.Dispstat7.ReadAll(),
-			nds.Scheduler.CurrentCycle,
-		)
-
-		return fmt.Sprintf("%08X,%08X,%04X,%04X",
 			nds.irq9.IF&nds.irq9.IE,
 			nds.irq7.IF&nds.irq7.IE,
 			nds.mem.Ipc.ReadCntFull(true),
 			nds.mem.Ipc.ReadCntFull(false),
+			nds.mem.Vcount,
+			nds.mem.Dispstat9.ReadAll(),
+			nds.mem.Dispstat7.ReadAll(),
 		)
-		return ""
 	}
 
 	nds.arm9.Printer = p
@@ -355,9 +349,11 @@ func (nds *Nds) DirectBoot() {
 	nds.arm9.Reg.CPSR.Set(0x1F)
 
 	nds.arm7.Reg.R[12] = nds.Cartridge.Header.Arm7EntryAddr
-	//nds.arm7.Reg.R[13] = 0x3002F7C
+	nds.arm7.Reg.R[13] = 0x380_FD80
 	nds.arm7.Reg.R[14] = nds.Cartridge.Header.Arm7EntryAddr
 	nds.arm7.Reg.R[15] = nds.Cartridge.Header.Arm7EntryAddr
+	nds.arm7.Reg.SP[arm7.ModeBank(arm7.MODE_IRQ)] = 0x380_FF80
+	nds.arm7.Reg.SP[arm7.ModeBank(arm7.MODE_SWI)] = 0x380_FFC0
 	nds.arm7.Reg.CPSR.Set(0x1F)
 
 	nds.arm7.ReloadPipe()

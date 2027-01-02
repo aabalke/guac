@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"math"
 	"os"
 	"reflect"
 	"unsafe"
@@ -133,6 +132,8 @@ func GetCpuPtrs(cpu *Cpu) arm7.CpuPtrs {
 }
 
 func (c *Cpu) Step() {
+	p1(c.Op[0], c.OpAddr[0])
+
 	if c.IrqLine {
 
 		//panic(fmt.Sprintf("irqline9 %d", cnt))
@@ -146,8 +147,6 @@ func (c *Cpu) Step() {
 	}
 
 	inst := c.Op[0]
-
-	p1(inst, c.OpAddr[0])
 
 	c.Seq = arm7.SEQ
 	c.Op[0] = c.Op[1]
@@ -203,10 +202,11 @@ func (c *Cpu) Step() {
 	c.InstCycles, c.DataCycles, c.IdleCycles = 0, 0, 0
 }
 
-// var cnt, mask, min_cnt, max_cnt = 0, 0, 3758900, min_cnt + 100
-var cnt, mask, min_cnt, max_cnt = 0, 0, math.MaxUint32, min_cnt + 100
+var cnt, mask, min_cnt, max_cnt = 0, 0x7F, 0, 8_000_000
 
-const isPrinting = true
+//var cnt, mask, min_cnt, max_cnt = 0, 0, 4079600, min_cnt + 200
+
+const isPrinting = !true
 
 func p1(inst, addr uint32) {
 	if !isPrinting {
@@ -246,6 +246,7 @@ func p2(c *Cpu) {
 
 	//fmt.Printf("%02d,%02d,%02d,%08d\n", c.InstCycles, c.DataCycles, c.IdleCycles, c.Timestamp)
 	fmt.Printf("%02d,%02d,%02d,%08d,%s\n", c.InstCycles, c.DataCycles, c.IdleCycles, c.Timestamp, c.Printer())
+	//fmt.Printf("%02d,%02d,%02d,%08d,%s,%08X\n", c.InstCycles, c.DataCycles, c.IdleCycles, c.Timestamp, c.Printer(), c.Reg.R[:5])
 }
 
 func (c *Cpu) ReloadPipe() {

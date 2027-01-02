@@ -290,7 +290,7 @@ func (b *Bus7) ReadIO(addr uint32) uint8 {
 		return mem.Cartridge.ReadExMem(uint8(addr & 1))
 
 	case 0x206:
-		return uint8(mem.WifiWaitCnt)
+		return uint8(mem.WifiWaitCnt.V)
 	case 0x207:
 		return 0
 
@@ -405,6 +405,10 @@ func (b *Bus7) WriteIO(addr uint32, v uint8) {
 
 	case 0x204:
 		mem.Cartridge.WriteExMem(v, 0)
+
+	case 0x206:
+		mem.WifiWaitCnt.V = v & 0x3F
+		mem.WifiWaitCnt.SetTimings(mem.PowCnt.V2)
 
 	case 0x300:
 		mem.PostFlg.Write(v, false)
